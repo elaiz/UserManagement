@@ -72,7 +72,8 @@ Requires [uv](https://docs.astral.sh/uv/). Python 3.13 is pinned in `.python-ver
 ```powershell
 cd services/user-admin-service
 uv sync
-uv run user-admin-service      # listens on 127.0.0.1:8100
+# Loads AUTH_MODE + DEV_JWT_SECRET from repo-root .env (copy .env.example first)
+uv run --env-file ../../.env user-admin-service   # listens on 127.0.0.1:8100
 curl.exe http://localhost:8100/v1/health   # {"status":"ok"}
 uv run pytest
 ```
