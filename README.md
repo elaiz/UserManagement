@@ -33,7 +33,7 @@ Full bearer strings: `DEV_ADMIN_TOKEN` and `DEV_VIEWER_TOKEN` in [`.env.example`
 ```powershell
 cd services/user-admin-service
 # AUTH_MODE=dev and DEV_JWT_SECRET from .env.example
-uv run user-admin-service
+uv run --env-file ../../.env user-admin-service
 ```
 
 1. Open http://127.0.0.1:8100/docs
