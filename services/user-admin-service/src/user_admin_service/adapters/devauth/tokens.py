@@ -17,7 +17,11 @@ ADMIN_SUB = "dev|admin"
 VIEWER_SUB = "dev|viewer"
 
 
-def mint_admin_token(secret: str = DEFAULT_DEV_JWT_SECRET) -> str:
+def mint_admin_token(
+    secret: str = DEFAULT_DEV_JWT_SECRET,
+    *,
+    org_id: str = "org_local",
+) -> str:
     payload = {
         "sub": ADMIN_SUB,
         "email": "dev-admin@local",
@@ -30,7 +34,7 @@ def mint_admin_token(secret: str = DEFAULT_DEV_JWT_SECRET) -> str:
             "media:submit",
         ],
         CLAIM_APPS: ["usm", "mul"],
-        CLAIM_ORG_ID: "org_local",
+        CLAIM_ORG_ID: org_id,
         "aud": AUDIENCE,
     }
     return jwt.encode(payload, secret, algorithm="HS256")

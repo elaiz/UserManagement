@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -21,6 +22,14 @@ class UnauthorizedError(Exception):
     """Mapped to 401 ``{ "error": "unauthorized", "message": "..." }``."""
 
     def __init__(self, message: str = "Unauthorized") -> None:
+        self.message = message
+        super().__init__(message)
+
+
+class ForbiddenError(Exception):
+    """Mapped to 403 ``{ "error": "forbidden", "message": "..." }``."""
+
+    def __init__(self, message: str = "Forbidden") -> None:
         self.message = message
         super().__init__(message)
 
@@ -55,3 +64,16 @@ def get_current_principal(
         return adapter.authenticate(token)
     except DevAuthError as exc:
         raise UnauthorizedError(str(exc)) from exc
+
+
+def require_permission(permission: str) -> Callable[..., Principal]:
+    """Dependency factory: authenticated principal must include ``permission``."""
+
+    def _check(
+        principal: Principal = Depends(get_current_principal),
+    ) -> Principal:
+        if permission not in principal.permissions:
+            raise ForbiddenError(f"Missing permission: {permission}")
+        return principal
+
+    return _check
