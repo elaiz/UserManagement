@@ -26,11 +26,7 @@ class UnauthorizedError(Exception):
 
 
 def _auth_mode() -> str:
-    return os.getenv("AUTH_MODE", "dev").strip().lower()
-
-
-def _dev_secret() -> str:
-    return os.getenv("DEV_JWT_SECRET", DEFAULT_DEV_JWT_SECRET)
+    return os.getenv("AUTH_MODE", "auth0").strip().lower()
 
 
 def get_current_principal(
