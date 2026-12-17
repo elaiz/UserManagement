@@ -2,13 +2,46 @@
 
 ## What this is
 
-UserManagement is the admin API plus admin web app for managing users and invites for Elaiz apps. This repository is a skeleton only at this stage: a health endpoint and a hello page.
+UserManagement is the admin API plus admin web app for managing users and invites for Elaiz apps. This repository is a skeleton only at this stage: a health endpoint, DevAuth for local API practice, and a hello page.
 
 ## Login
 
-Auth0 is the only production identity provider. We will not build our own password store. `AUTH_MODE=dev` is for local development only (DevAuth arrives in USM-8 and is not implemented here).
+Auth0 is the only production identity provider. We will not build our own password store.
+
+**DevAuth** (`AUTH_MODE=dev`) is for **local learning only**. It accepts documented static HS256 JWTs so you can call protected admin APIs and use Swagger **Authorize** before Auth0 Universal Login is configured. DevAuth is **not** production login and must never be enabled in a real deployment.
+
+When `AUTH_MODE=auth0`, DevAuth tokens are rejected (Auth0 JWT validation lands in a later ticket).
 
 Claim, role, and app-id contract: [docs/auth0-claims.md](docs/auth0-claims.md).
+
+### DevAuth demo identities
+
+| | Admin | Viewer (for USM-17 403 later) |
+|--|-------|-------------------------------|
+| email | `dev-admin@local` | `dev-viewer@local` |
+| `sub` | `dev\|admin` | `dev\|viewer` |
+| roles | `["admin"]` | `["viewer"]` |
+| permissions | `["admin:users","admin:roles","admin:apps","host:apps","media:submit"]` | `[]` |
+| apps | `["usm","mul"]` | `["usm"]` |
+| org_id | `org_local` | `org_local` |
+| aud | `https://api.usm.elaiz.local` | same |
+
+Full bearer strings: `DEV_ADMIN_TOKEN` and `DEV_VIEWER_TOKEN` in [`.env.example`](.env.example) (minted with `DEV_JWT_SECRET`).
+
+### Swagger Authorize
+
+```powershell
+cd services/user-admin-service
+# AUTH_MODE=dev and DEV_JWT_SECRET from .env.example
+uv run user-admin-service
+```
+
+1. Open http://127.0.0.1:8100/docs
+2. Click **Authorize**
+3. Paste `DEV_ADMIN_TOKEN` (JWT only; no `Bearer ` prefix)
+4. `GET /v1/admin/ping` → `200` with `ok`, `sub`, `roles`
+5. Clear Authorize or paste garbage → `401` `{"error":"unauthorized","message":"..."}`
+6. Restart with `AUTH_MODE=auth0` → same DevAuth token → `401`
 
 ## Scope
 
@@ -24,10 +57,13 @@ Copy-Item .env.example .env
 
 | Variable | Purpose |
 |----------|---------|
-| `AUTH_MODE` | `dev` for local development only |
+| `AUTH_MODE` | `dev` for local DevAuth; `auth0` rejects DevAuth (stub) |
 | `API_PORT` | API port (default `8100`) |
 | `AUTH0_DOMAIN` | Auth0 tenant domain (empty until configured) |
 | `AUTH0_AUDIENCE` | Auth0 API audience |
+| `DEV_JWT_SECRET` | HS256 secret for DevAuth JWTs (local only) |
+| `DEV_ADMIN_TOKEN` | Documented admin bearer JWT |
+| `DEV_VIEWER_TOKEN` | Documented viewer bearer JWT |
 
 ## Run the API
 
@@ -62,9 +98,9 @@ services/
   user-admin-service/      FastAPI admin API (src layout, uv)
     src/user_admin_service/
       api/                 app factory, routers, uvicorn entry
-      application/         use cases and ports (later)
-      domain/              entities (later)
-      adapters/            Auth0 and in-memory adapters (later)
+      application/         use cases and ports
+      domain/              entities
+      adapters/            Auth0, DevAuth, and in-memory adapters
     tests/
 apps/
   admin-web/               React 19 + Vite + Tailwind v4 + shadcn/ui
