@@ -78,7 +78,7 @@ curl.exe http://localhost:8100/v1/health   # {"status":"ok"}
 uv run pytest
 ```
 
-On Windows, Playwright QA may mint DevAuth tokens by calling `python`. If that command resolves to the Microsoft Store alias, put a real Python 3 interpreter on PATH as `python`, or have the harness invoke `py -3`. `uv run pytest` uses the service virtualenv and does not need that alias.
+On Windows, have Playwright QA run the token-minting code from `services/user-admin-service` with `uv run python`, so it uses the service's Python 3.13 environment and installed `PyJWT` dependency. A global `python` or `py -3` command may resolve the Microsoft Store alias or use an interpreter without the service dependencies; `uv run pytest` does not require either launcher.
 
 ## Run the web app
 
