@@ -8,6 +8,8 @@ UserManagement is the admin API plus admin web app for managing users and invite
 
 Auth0 is the only production identity provider. We will not build our own password store. `AUTH_MODE=dev` is for local development only (DevAuth arrives in USM-8 and is not implemented here).
 
+Claim, role, and app-id contract: [docs/auth0-claims.md](docs/auth0-claims.md).
+
 ## Scope
 
 This site does not host other desktop apps. It only manages users and access. Desktop apps such as MultiProcessor2 are separate.
