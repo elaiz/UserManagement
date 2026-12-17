@@ -63,6 +63,8 @@ class MemoryUserDirectory:
 
     def set_blocked(self, user_id: UserId, blocked: bool) -> User:
         user = self._require(user_id)
+        if not blocked and user.status is not UserStatus.DISABLED:
+            return user
         if blocked:
             if user.status is not UserStatus.DISABLED:
                 self._store.status_before_block[user_id] = user.status
