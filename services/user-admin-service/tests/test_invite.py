@@ -8,7 +8,11 @@ from pathlib import Path
 import pytest
 
 from user_admin_service.adapters.memory import build_memory_ports
-from user_admin_service.application import invite_user, list_users
+from user_admin_service.application import (
+    invite_user,
+    list_users,
+    list_users_in_organization,
+)
 from user_admin_service.domain import AppId, Email, Organization, Role, UserStatus
 
 ORG = Organization(id="org_test", name="Test Org")
@@ -45,6 +49,34 @@ def test_invite() -> None:
     listed = list_users(directory)
     assert len(listed) == 1
     assert listed[0].id == user.id
+
+
+def test_list_users_in_organization_excludes_other_orgs() -> None:
+    other = Organization(id="org_other", name="Other")
+    directory, invitation, organizations, _ = build_memory_ports(
+        seed_organizations=[ORG, other]
+    )
+    local = invite_user(
+        invitation,
+        organizations,
+        Email("local@example.com"),
+        ORG.id,
+        [Role.VIEWER],
+        [AppId.USM],
+    )
+    invite_user(
+        invitation,
+        organizations,
+        Email("other@example.com"),
+        other.id,
+        [Role.VIEWER],
+        [AppId.USM],
+    )
+
+    listed = list_users_in_organization(directory, ORG.id)
+
+    assert [user.id for user in listed] == [local.id]
+    assert len(list_users(directory)) == 2
 
 
 def test_invite_unknown_organization_fails() -> None:

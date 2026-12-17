@@ -35,6 +35,13 @@ class MemoryUserDirectory:
     def list(self) -> list[User]:
         return list(self._store.users.values())
 
+    def list_by_organization(self, organization_id: str) -> list[User]:
+        return [
+            user
+            for user in self._store.users.values()
+            if user.organization_id == organization_id
+        ]
+
     def set_roles(self, user_id: UserId, roles: Sequence[Role]) -> User:
         user = self._require(user_id)
         updated = User(

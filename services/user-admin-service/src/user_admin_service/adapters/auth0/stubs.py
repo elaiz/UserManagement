@@ -16,6 +16,9 @@ class Auth0UserDirectory:
     def list(self) -> list[User]:
         raise NotImplementedError(_MSG)
 
+    def list_by_organization(self, organization_id: str) -> list[User]:
+        raise NotImplementedError(_MSG)
+
     def set_roles(self, user_id: UserId, roles: Sequence[Role]) -> User:
         raise NotImplementedError(_MSG)
 

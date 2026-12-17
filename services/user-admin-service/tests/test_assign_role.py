@@ -5,10 +5,14 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 from user_admin_service.adapters.memory import build_memory_ports
 from user_admin_service.application import (
     assign_apps,
+    assign_apps_in_organization,
     assign_roles,
+    assign_roles_in_organization,
     get_user,
     invite_user,
     set_user_blocked,
@@ -51,6 +55,24 @@ def test_assign_apps() -> None:
 
     assert updated.apps == (AppId.USM, AppId.MUL)
     assert get_user(directory, user.id) == updated
+
+
+def test_assign_in_other_organization_does_not_change_the_user() -> None:
+    directory, user = _seed_invited_user()
+
+    with pytest.raises(KeyError, match="Unknown user"):
+        assign_roles_in_organization(
+            directory, user.id, [Role.ADMIN], "org_other"
+        )
+    with pytest.raises(KeyError, match="Unknown user"):
+        assign_apps_in_organization(
+            directory, user.id, [AppId.MUL], "org_other"
+        )
+
+    unchanged = get_user(directory, user.id)
+    assert unchanged is not None
+    assert unchanged.roles == (Role.VIEWER,)
+    assert unchanged.apps == (AppId.USM,)
 
 
 def test_set_blocked_disables_user() -> None:

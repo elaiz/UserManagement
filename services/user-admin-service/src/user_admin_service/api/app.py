@@ -11,11 +11,15 @@ from user_admin_service.domain import Organization
 _DEFAULT_ORG = Organization(id="org_local", name="Local Dev Org")
 
 
-def create_app() -> FastAPI:
+def create_app(
+    seed_organizations: list[Organization] | None = None,
+) -> FastAPI:
     app = FastAPI(title="UserManagement Admin API")
 
     directory, invitation, organizations, _store = build_memory_ports(
-        seed_organizations=[_DEFAULT_ORG]
+        seed_organizations=(
+            [_DEFAULT_ORG] if seed_organizations is None else seed_organizations
+        )
     )
     app.state.directory = directory
     app.state.invitation = invitation

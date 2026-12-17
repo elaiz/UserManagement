@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from user_admin_service.adapters.devauth import Principal
-from user_admin_service.api.auth import require_permission
+from user_admin_service.api.auth import ForbiddenError, require_permission
 from user_admin_service.api.deps import get_directory, get_invitation, get_organizations
 from user_admin_service.api.errors import NotFoundError
 from user_admin_service.api.schemas import (
@@ -17,10 +17,10 @@ from user_admin_service.api.schemas import (
     user_to_dict,
 )
 from user_admin_service.application import (
-    assign_apps,
-    assign_roles,
+    assign_apps_in_organization,
+    assign_roles_in_organization,
     invite_user,
-    list_users,
+    list_users_in_organization,
 )
 from user_admin_service.application.ports import (
     InvitationPort,
@@ -51,6 +51,13 @@ _AUTH_RESPONSES: dict[int | str, dict[str, Any]] = {
 router = APIRouter(prefix="/v1/admin/users", tags=["admin-users"])
 
 
+def _principal_organization(principal: Principal) -> str:
+    organization_id = principal.org_id.strip()
+    if not organization_id:
+        raise ForbiddenError("Authenticated principal has no organization")
+    return organization_id
+
+
 @router.post(
     "",
     status_code=201,
@@ -59,16 +66,21 @@ router = APIRouter(prefix="/v1/admin/users", tags=["admin-users"])
 )
 def invite(
     body: InviteUserRequest,
-    _principal: Principal = Depends(require_permission("admin:users")),
+    principal: Principal = Depends(require_permission("admin:users")),
     invitation: InvitationPort = Depends(get_invitation),
     organizations: OrganizationPort = Depends(get_organizations),
 ) -> dict[str, Any]:
+    organization_id = _principal_organization(principal)
+    if body.organization_id != organization_id:
+        raise ForbiddenError(
+            "Organization does not match the authenticated principal"
+        )
     try:
         user = invite_user(
             invitation,
             organizations,
             Email(body.email),
-            body.organization_id,
+            organization_id,
             body.roles,
             body.apps,
         )
@@ -83,10 +95,14 @@ def invite(
     summary="List users",
 )
 def list_all(
-    _principal: Principal = Depends(require_permission("admin:users")),
+    principal: Principal = Depends(require_permission("admin:users")),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> list[dict[str, Any]]:
-    return [user_to_dict(user) for user in list_users(directory)]
+    organization_id = _principal_organization(principal)
+    return [
+        user_to_dict(user)
+        for user in list_users_in_organization(directory, organization_id)
+    ]
 
 
 @router.patch(
@@ -97,11 +113,16 @@ def list_all(
 def patch_roles(
     user_id: str,
     body: AssignRolesRequest,
-    _principal: Principal = Depends(require_permission("admin:roles")),
+    principal: Principal = Depends(require_permission("admin:roles")),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:
     try:
-        user = assign_roles(directory, UserId(user_id), body.roles)
+        user = assign_roles_in_organization(
+            directory,
+            UserId(user_id),
+            body.roles,
+            _principal_organization(principal),
+        )
     except KeyError as exc:
         raise NotFoundError(exc.args[0] if exc.args else "Unknown user") from exc
     return user_to_dict(user)
@@ -115,11 +136,16 @@ def patch_roles(
 def patch_apps(
     user_id: str,
     body: AssignAppsRequest,
-    _principal: Principal = Depends(require_permission("admin:apps")),
+    principal: Principal = Depends(require_permission("admin:apps")),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:
     try:
-        user = assign_apps(directory, UserId(user_id), body.apps)
+        user = assign_apps_in_organization(
+            directory,
+            UserId(user_id),
+            body.apps,
+            _principal_organization(principal),
+        )
     except KeyError as exc:
         raise NotFoundError(exc.args[0] if exc.args else "Unknown user") from exc
     return user_to_dict(user)
