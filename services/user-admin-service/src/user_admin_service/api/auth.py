@@ -29,6 +29,11 @@ def _auth_mode() -> str:
     return os.getenv("AUTH_MODE", "auth0").strip().lower()
 
 
+def _dev_secret() -> str:
+    secret = (os.getenv("DEV_JWT_SECRET") or "").strip()
+    return secret or DEFAULT_DEV_JWT_SECRET
+
+
 def get_current_principal(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> Principal:
