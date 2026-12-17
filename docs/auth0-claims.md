@@ -41,7 +41,7 @@ Future products add a new short id in this table. Do not reuse `usm` or `mul`.
 ## Who does what
 
 - **UserManagement** is the only product that invites users, assigns roles, and grants app access.
-- **MultiProcessor** enforces claims (hide admin-only actions; refuse APIs). It does not invite users.
+- **MultiProcessor2** enforces claims (hide admin-only actions; refuse APIs). It does not invite users.
 - **Auth0** is the IdP. Passwords never live in our databases.
 
 ## How claims get on the token
