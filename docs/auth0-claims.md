@@ -46,4 +46,4 @@ Future products add a new short id in this table. Do not reuse `usm` or `mul`.
 
 ## How claims get on the token
 
-An Auth0 post-login Action copies `app_metadata.roles` / `app_metadata.apps` and the Organization id onto the custom claims above. Implementing that Action is **USM-10**; this document only describes the contract.
+An Auth0 post-login Action copies `app_metadata.roles` / `app_metadata.apps`, derives the `permissions` claim from the role/app mapping above, and copies the Organization id onto the custom claims above. Implementing that Action is **USM-10**; this document only describes the contract.
