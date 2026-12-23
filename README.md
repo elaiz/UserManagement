@@ -12,7 +12,8 @@ Auth0 is the only production identity provider. We will not build our own passwo
 
 When `AUTH_MODE=auth0`, DevAuth tokens are rejected (Auth0 JWT validation lands in a later ticket).
 
-Claim, role, and app-id contract: [docs/auth0-claims.md](docs/auth0-claims.md).
+For tenant setup, see [Auth0 application and API registration](docs/auth0-apps.md).
+The [claim, role, and app-id contract](docs/auth0-claims.md) is shared with MUL.
 
 ### DevAuth demo identities
 
@@ -59,8 +60,10 @@ Copy-Item .env.example .env
 |----------|---------|
 | `AUTH_MODE` | `dev` for local DevAuth; `auth0` rejects DevAuth (stub) |
 | `API_PORT` | API port (default `8100`) |
-| `AUTH0_DOMAIN` | Auth0 tenant domain (empty until configured) |
-| `AUTH0_AUDIENCE` | Auth0 API audience |
+| `AUTH0_DOMAIN` | Tenant hostname only, without `https://` or a trailing slash (blank for DevAuth) |
+| `AUTH0_AUDIENCE` | USM API identifier: `https://api.usm.elaiz.local` |
+| `AUTH0_USM_CLIENT_ID` | USM Admin SPA client ID (blank for DevAuth) |
+| `AUTH0_MUL_CLIENT_ID` | MUL Host Native client ID (blank for DevAuth) |
 | `DEV_JWT_SECRET` | HS256 secret for DevAuth JWTs (local only) |
 | `DEV_ADMIN_TOKEN` | Documented admin bearer JWT |
 | `DEV_VIEWER_TOKEN` | Documented viewer bearer JWT |
