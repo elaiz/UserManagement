@@ -1,0 +1,32 @@
+# Development tenant only. See docs/auth0-apps.md before importing.
+resourceServers:
+  - name: USM Admin API
+    identifier: https://api.usm.elaiz.local
+    signing_alg: RS256
+
+clients:
+  - name: USM Admin (usm)
+    app_type: spa
+    token_endpoint_auth_method: none
+    grant_types: [authorization_code]
+    organization_usage: require
+    organization_require_behavior: pre_login_prompt
+    callbacks:
+      - http://localhost:5174/callback
+      - http://localhost:5174
+    allowed_logout_urls:
+      - http://localhost:5174
+    web_origins:
+      - http://localhost:5174
+    allowed_origins:
+      - http://localhost:5174
+
+  - name: MUL Host (mul)
+    app_type: native
+    token_endpoint_auth_method: none
+    grant_types: [authorization_code]
+    organization_usage: require
+    organization_require_behavior: pre_login_prompt
+    # Placeholder until MUL selects its desktop sign-in flow.
+    callbacks:
+      - multiprocessor://callback
