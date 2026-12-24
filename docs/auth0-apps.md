@@ -78,3 +78,29 @@ npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --int
    Leave local practice on `AUTH_MODE=dev`; registration alone doesn't enable
    SPA login or API token validation. The post-login Action (USM-10) and service
    Management API integration (USM-12+) are separate work.
+
+## Super Administrator bootstrap (USM-29)
+
+USM-29 documents operator bootstrap in the Auth0 dashboard. It does not change
+[`auth0/tenant.yaml`](../auth0/tenant.yaml); login policy remains USM-30.
+
+In the development tenant:
+
+1. Under **Applications → APIs → USM Admin API → Permissions**, add
+   `platform:admin` with a short description such as "Super Administrator".
+2. Under **User Management → Roles**, create **Super Administrator**. Enable
+   `platform:admin` plus `admin:users`, `admin:roles`, and `admin:apps` on the
+   USM Admin API. Do not treat this role as an organization `admin`.
+3. Assign **Super Administrator** only to the initial operator identity. Record
+   the Auth0 `user_id` (the same `sub` the API will see) in the ticket, never
+   secrets.
+4. Create the matching server-side assignment for that `sub`. Local
+   `AUTH_MODE=dev` seeds `dev|platform`; production wiring lands with later
+   Management API work (USM-12+).
+5. Confirm the operator can obtain a token that includes `platform:admin` and
+   omits `org_id` once the post-login Action from USM-10 is in place. Until
+   then, local `DEV_PLATFORM_TOKEN` is the documented fixture.
+
+To revoke Super Administrator authority, remove the Auth0 role assignment
+**and** the server-side grant, then confirm platform routes return 403. Invite
+and role APIs cannot perform this bootstrap.

@@ -9,3 +9,19 @@ class NotFoundError(Exception):
     def __init__(self, message: str = "Not found") -> None:
         self.message = message
         super().__init__(message)
+
+
+class ConflictError(Exception):
+    """Mapped to 409 ``{ "error": "conflict", "message": "..." }``."""
+
+    def __init__(self, message: str = "Conflict") -> None:
+        self.message = message
+        super().__init__(message)
+
+
+class ValidationError(Exception):
+    """Mapped to 422 ``{ "error": "validation_error", "message": "..." }``."""
+
+    def __init__(self, message: str = "Invalid request") -> None:
+        self.message = message
+        super().__init__(message)

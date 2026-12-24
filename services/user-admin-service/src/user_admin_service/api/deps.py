@@ -7,6 +7,7 @@ from fastapi import Request
 from user_admin_service.application.ports import (
     InvitationPort,
     OrganizationPort,
+    PlatformPrivilegePort,
     UserDirectoryPort,
 )
 
@@ -21,3 +22,7 @@ def get_invitation(request: Request) -> InvitationPort:
 
 def get_organizations(request: Request) -> OrganizationPort:
     return request.app.state.organizations
+
+
+def get_platform_privileges(request: Request) -> PlatformPrivilegePort:
+    return request.app.state.platform_privileges
