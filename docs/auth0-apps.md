@@ -1,9 +1,13 @@
-# Auth0 development registration (USM-9)
+# Auth0 development registration (USM-9, login policy USM-30)
 
 [`auth0/tenant.yaml`](../auth0/tenant.yaml) defines the intended settings for one
 development tenant shared by USM and MUL. It contains no tenant credentials or
 generated IDs. Registration is complete only after the settings are applied and
 verified in Auth0.
+
+USM-9 registered the applications. USM-30 sets USM login policy and Google
+sign-in. It does not change the Native MUL client's login policy, implement SPA
+login screens (USM-19), or add the post-login Action (USM-10).
 
 ## Dashboard settings
 
@@ -12,22 +16,57 @@ Under **Applications → APIs**, register **USM Admin API** with identifier
 the exact access-token audience, not the API's listening address. Leave the
 separate `https://api.mul.elaiz.local` API for the MUL gateway.
 
-Under **Applications → Applications**, register these two public clients:
+Under **Applications → Applications**, use the existing public clients. Match
+them by Client ID in the ignored root `.env`, not by an older name. Do not
+register a duplicate client.
 
 | [Product id](auth0-claims.md#app-identifiers) | Application name | Application type |
 |---|---|---|
-| `usm` | USM Admin (usm) | Single Page Application |
-| `mul` | MUL Host (mul) | Native |
+| `usm` | Cubicle Ninja User Management | Single Page Application |
+| `mul` | Cubicle Ninja MultiProcessor | Native |
+
+The Universal Login display name for the SPA is **Cubicle Ninja User Management**.
 
 For both, set **Token Endpoint Authentication Method** to **None** and enable
 only **Authorization Code**. The clients must use PKCE, not a client secret.
-Under **Login Experience**, choose **Business Users** and **Prompt for Organization**.
-This requires an organization even when the client doesn't supply one. The
-tenant needs Organizations and Universal Login; an organization with an enabled
-connection and a member is required to test sign-in. The manifest doesn't create
-organizations or grant memberships.
+The USM client must stay OIDC-conformant so Auth0 can prompt for credentials
+before an organization.
 
-For **USM Admin (usm)**, use these URLs for the
+### USM Login Experience (USM-30)
+
+On **Cubicle Ninja User Management** only, open **Login Experience** and save:
+
+| Dashboard field | Value | Manifest field |
+|---|---|---|
+| Type of Users | **Both** | `organization_usage: allow` |
+| Login Flow | **Prompt for Credentials** | `organization_require_behavior: post_login_prompt` |
+
+People sign in first, including with Google, and choose an organization only
+when membership requires it. Do not use **Business Users** or **Prompt for
+Organization** on this SPA. Re-open the client after save and confirm the values
+stuck.
+
+The tenant still needs Organizations and Universal Login. A personal account
+with no memberships can finish without an organization. An organization context
+requires an enabled connection and an existing member. The manifest does not
+create organizations, grant memberships, or enroll people from an email domain.
+
+### MUL Login Experience
+
+USM-30 does not change **Cubicle Ninja MultiProcessor**. Leave its saved Login
+Experience as it is. USM-9 wrote `organization_usage: require` and
+`organization_require_behavior: pre_login_prompt` into the manifest, matching
+the Business Users / Prompt for Organization instructions of that story. The
+live Native client currently uses Auth0 **Individuals**
+(`organization_usage: deny`). On the development tenant, an authorize
+request that includes `organization` is rejected with **parameter organization
+is not allowed for this client**. USM-30 records that live `deny` in the
+manifest so a later import cannot rewrite MUL to the stale USM-9 `require`
+value. Do not PATCH the MUL client in this story.
+
+### USM URLs
+
+For **Cubicle Ninja User Management**, use these URLs for the
 [Vite development server](../apps/admin-web/vite.config.ts):
 
 | Application setting | Value |
@@ -38,21 +77,68 @@ For **USM Admin (usm)**, use these URLs for the
 | Allowed Origins (CORS) | `http://localhost:5174` |
 
 The SPA can use `http://localhost:5174/callback` as its `redirect_uri` once it
-handles that route. The root URL remains allowed for redirects and is the logout
-`returnTo`. Don't add port 5173 or wildcards. Production needs its own approved
-HTTPS URLs, not localhost entries.
+handles that route (USM-19). The root URL remains allowed for redirects and is
+the logout `returnTo`. Don't add port 5173 or wildcards. Production needs its
+own approved HTTPS URLs, not localhost entries.
 
-For **MUL Host (mul)**, save `multiprocessor://callback` under **Allowed Callback
-URLs** as a Native PKCE placeholder until MUL selects its desktop sign-in flow.
-Registration alone does not configure a desktop URI handler.
+For **Cubicle Ninja MultiProcessor**, save `multiprocessor://callback` under
+**Allowed Callback URLs** as a Native PKCE placeholder until MUL selects its
+desktop sign-in flow. Registration alone does not configure a desktop URI
+handler.
+
+## Google social connection (USM-30)
+
+Google proves identity only. A Google account, email, or hosted domain never
+grants organization membership, organization admin, or `platform:admin`. See
+[docs/auth0-claims.md](auth0-claims.md).
+
+1. Under **Authentication → Social**, open **Google / Gmail** (`google-oauth2`).
+   Enable it for **Cubicle Ninja User Management**.
+2. On each participating organization, including **Cubicle Ninja**, enable
+   Google. Leave **Membership On Authentication**
+   (`assign_membership_on_login`) **off**. Members must already be invited.
+   Do not turn on domain-based auto-join to manufacture a test member.
+3. Use **Try** on the Google connection and confirm profile and email return.
+   Do not save tokens, client secrets, or screenshots that show secrets.
+
+### Development vs production Google credentials
+
+| Tenant | Google credentials | Auth0 / Google callback |
+|---|---|---|
+| Development | Auth0 developer keys are acceptable | Google returns to Auth0, not to localhost |
+| Production | Operator-owned Google OAuth **Web** client | `https://<AUTH0_DOMAIN>/login/callback`, or the custom domain equivalent |
+
+Auth0 developer keys are for this free/dev tenant only. They show Auth0
+branding, cannot use a custom domain, and break SSO, MFA, `prompt=none`, and
+federated logout. Production must store the Google client secret only in Auth0,
+never in git, the SPA, or test evidence.
+
+For a production Google Web client, set Authorized JavaScript origin to
+`https://<AUTH0_DOMAIN>` and Authorized redirect URI to
+`https://<AUTH0_DOMAIN>/login/callback`. The SPA callback remains
+`http://localhost:5174/callback` in development; it is not the Google provider
+callback.
+
+Deploy CLI import in this repo stays limited to `clients` and `resourceServers`.
+Configure Google in the dashboard. Do not put Google secrets in
+[`auth0/tenant.yaml`](../auth0/tenant.yaml).
 
 ## Apply and verify
 
 Use the dashboard settings above **or** import the manifest with the
 [Auth0 Deploy CLI](https://auth0.com/docs/deploy-monitor/deploy-cli-tool/configure-the-deploy-cli).
-Check for existing clients by name and APIs by identifier first: an import can
-update matching resources. Stop if a match belongs to another app or the same
-app already exists under a different name.
+Check for existing clients by **live name and Client ID** first: an import can
+update matching resources or create a duplicate if the name does not match.
+Stop if a match belongs to another app or the same app already exists under a
+different name.
+
+If the live USM client name is still **USM Admin (usm)**, rename it to
+**Cubicle Ninja User Management** in the dashboard before running the CLI
+import. Auth0 Deploy CLI matches clients by name; importing the updated
+manifest against the old name creates a second SPA. Do the same for MUL if the
+live Native client is still named **MUL Host (mul)**: rename it to
+**Cubicle Ninja MultiProcessor** before import. Confirm each live Client ID
+still matches the ignored root `.env`.
 
 For the CLI, use a clean PowerShell session at the repo root. Supply the
 development tenant hostname as `AUTH0_DOMAIN` and a short-lived deployment
@@ -65,24 +151,31 @@ $env:AUTH0_ALLOW_DELETE = 'false'
 npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --interactive
 ```
 
-1. Apply only if the preview targets the intended tenant and shows no changes
-   beyond the two clients and USM API. Exit if anything else would change.
+1. Apply only if the preview targets the intended tenant and updates the
+   existing USM SPA and MUL Native clients plus the USM API. Exit if the
+   preview would create a second SPA or change anything else.
 2. Reopen the resources in the dashboard. Verify the identifier, client types,
-   organization prompts and URL lists above. Record the tenant hostname and both
-   names and distinct generated Client IDs in the ticket, never secrets.
+   USM Both / Prompt for Credentials policy, unchanged MUL Login Experience, and
+   URL lists above. Record the tenant hostname and both names and distinct
+   generated Client IDs in the ticket, never secrets.
    Client IDs do not replace `usm` and `mul` in the [claims](auth0-claims.md).
 3. Set `AUTH0_DOMAIN` in the ignored root `.env` to the tenant hostname only,
    without scheme or path. Keep `AUTH0_AUDIENCE=https://api.usm.elaiz.local`.
    Set `AUTH0_USM_CLIENT_ID` to the USM Admin Client ID and `AUTH0_MUL_CLIENT_ID`
    to the MUL Host Client ID.
-   Leave local practice on `AUTH_MODE=dev`; registration alone doesn't enable
-   SPA login or API token validation. The post-login Action (USM-10) and service
-   Management API integration (USM-12+) are separate work.
+   Leave local practice on `AUTH_MODE=dev`. Hosted login can succeed while the
+   API still fail-closes Auth0 tokens. The post-login Action (USM-10), SPA
+   login (USM-19), and service JWT validation (USM-19+) are separate work.
+
+Use the [publish checklist](auth0-publish-checklist.md) before inviting real
+people. Record USM-30 hosted-login checks in
+[docs/auth0-usm-30-verification.md](auth0-usm-30-verification.md).
 
 ## Super Administrator bootstrap (USM-29)
 
-USM-29 documents operator bootstrap in the Auth0 dashboard. It does not change
-[`auth0/tenant.yaml`](../auth0/tenant.yaml); login policy remains USM-30.
+USM-29 documents operator bootstrap in the Auth0 dashboard. USM-30 changes USM
+login policy and Google sign-in; it still does not assign Super Administrator
+from a Google login.
 
 In the development tenant:
 

@@ -13,6 +13,12 @@ Auth0 is the only production identity provider. We will not build our own passwo
 When `AUTH_MODE=auth0`, DevAuth tokens are rejected (Auth0 JWT validation lands in a later ticket).
 
 For tenant setup, see [Auth0 application and API registration](docs/auth0-apps.md).
+USM login policy is **Both** and **Prompt for Credentials**, with Google as an
+identity connection. The SPA does not yet implement Universal Login; that is
+USM-19. Before inviting real people, use the
+[Auth0 publish checklist](docs/auth0-publish-checklist.md). Hosted-login checks
+for Google and personal or organization accounts are in
+[USM-30 verification](docs/auth0-usm-30-verification.md).
 The [claim, role, and app-id contract](docs/auth0-claims.md) is shared with MUL.
 USM-29 documents optional `org_id`, memberships, and `platform:admin`; see also [API changes for USM-29](docs/api-usm-29.md). Existing single-organization in-memory records migrate to one identity plus one membership; rollback is allowed only while every identity still has exactly one membership.
 
@@ -107,6 +113,7 @@ npm run build
 .env.example
 .gitignore
 docs/
+auth0/
 services/
   user-admin-service/      FastAPI admin API (src layout, uv)
     src/user_admin_service/
