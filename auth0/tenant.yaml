@@ -1,16 +1,19 @@
 # Development tenant only. See docs/auth0-apps.md before importing.
+# Match existing clients by live name and Client ID. Do not create a second
+# USM SPA or MUL Native application.
 resourceServers:
   - name: USM Admin API
     identifier: https://api.usm.elaiz.local
     signing_alg: RS256
 
 clients:
-  - name: USM Admin (usm)
+  - name: Cubicle Ninja User Management
     app_type: spa
     token_endpoint_auth_method: none
     grant_types: [authorization_code]
-    organization_usage: require
-    organization_require_behavior: pre_login_prompt
+    oidc_conformant: true
+    organization_usage: allow
+    organization_require_behavior: post_login_prompt
     callbacks:
       - http://localhost:5174/callback
       - http://localhost:5174
@@ -21,12 +24,17 @@ clients:
     allowed_origins:
       - http://localhost:5174
 
-  - name: MUL Host (mul)
+  - name: Cubicle Ninja MultiProcessor
     app_type: native
     token_endpoint_auth_method: none
     grant_types: [authorization_code]
-    organization_usage: require
-    organization_require_behavior: pre_login_prompt
+    # USM-30 does not change MUL login policy. USM-9 wrote
+    # organization_usage: require here, but the live Native client currently
+    # uses Auth0 Individuals (organization_usage: deny). Authorize with
+    # organization is rejected: "parameter organization
+    # is not allowed for this client". USM-30 records that live deny so an
+    # import cannot rewrite MUL to the stale USM-9 require value.
+    organization_usage: deny
     # Placeholder until MUL selects its desktop sign-in flow.
     callbacks:
       - multiprocessor://callback

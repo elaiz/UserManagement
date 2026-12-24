@@ -4,7 +4,7 @@ This document is the locked contract for Auth0 token claims used by UserManageme
 
 Copy or link this file from MultiProcessor2 when that repo exists, so MUL and USM stay on one schema.
 
-No Auth0 dashboard changes belong in the ticket that first published this file (USM-7). Implementing the post-login Action is USM-10. USM-29 extends the contract for optional organization context, multi-membership identities, and a separately provisioned platform privilege.
+No Auth0 dashboard changes belong in the ticket that first published this file (USM-7). Implementing the post-login Action is USM-10. USM-29 extends the contract for optional organization context, multi-membership identities, and a separately provisioned platform privilege. USM-30 changes USM hosted login policy and Google sign-in; it does not change these claim URLs. Google sign-in still never grants platform privilege.
 
 ## Token claims
 
@@ -99,7 +99,7 @@ Privileged reads and writes record `actor`, `target`, `scope` (`organization` or
 
 ## How claims get on the token
 
-An Auth0 post-login Action copies context-specific roles, apps, and permissions, and copies the Organization id when the session is organization-scoped. Implementing that Action is **USM-10**. Coordinate with USM-10 so that:
+An Auth0 post-login Action copies context-specific roles, apps, and permissions, and copies the Organization id when the session is organization-scoped. Implementing that Action is **USM-10**. USM-30 Google sign-in does not replace that Action. Coordinate with USM-10 so that:
 
 - claim URLs stay the same as USM-7
 - `org_id` is optional
