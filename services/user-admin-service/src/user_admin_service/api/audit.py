@@ -3,9 +3,31 @@
 from __future__ import annotations
 
 import logging
+import sys
 from typing import Any
 
 logger = logging.getLogger("user_admin_service.audit")
+
+_AUDIT_HANDLER_FLAG = "_user_admin_service_audit_handler"
+
+
+def configure_audit_logging() -> None:
+    """Emit INFO audit lines on the process log without disabling pytest caplog.
+
+    Uvicorn's default dictConfig leaves application loggers at WARNING and does
+    not attach a handler, so privileged_operation records would otherwise be
+    invisible on a live server. Keep propagate=True so pytest caplog still
+    captures records from the root logger.
+    """
+    logger.setLevel(logging.INFO)
+    logger.propagate = True
+    if any(getattr(handler, _AUDIT_HANDLER_FLAG, False) for handler in logger.handlers):
+        return
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setLevel(logging.INFO)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    setattr(handler, _AUDIT_HANDLER_FLAG, True)
+    logger.addHandler(handler)
 
 
 def record_audit(

@@ -79,7 +79,7 @@ A platform token must not carry an organization id. Organization admin tokens re
 ### Initial assignment
 
 - **Production:** assign the Auth0 **Super Administrator** role and create the matching server-side assignment. Adding `platform:admin` to the USM API permission catalog is part of this contract. The post-login Action that copies the permission onto the token remains **USM-10**. See [Auth0 dashboard bootstrap](auth0-apps.md#super-administrator-bootstrap-usm-29).
-- **Local (`AUTH_MODE=dev`):** seed subject `dev|platform` as a server-side grant and use `DEV_PLATFORM_TOKEN`. Also seed `dev|admin` as an active admin membership of `org_local` so organization routes can enforce live membership.
+- **Local (`AUTH_MODE=dev`):** seed subject `dev|platform` as a server-side grant and use `DEV_PLATFORM_TOKEN` only when the seeded organizations include `org_local`. Also seed `dev|admin` as an active admin membership of `org_local` so organization routes can enforce live membership. Omitting `org_local` skips both fixtures; tests mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips seeding.
 
 ### Revocation
 
@@ -89,7 +89,7 @@ USM-29 documents assignment and revocation. It does not add HTTP grant/revoke en
 
 ### Audit
 
-Privileged reads and writes record `actor`, `target`, `scope` (`organization` or `platform`), `organization_id`, `action`, and `outcome`. Logs must not include tokens, secrets, emails, or request bodies.
+Privileged reads and writes record `actor`, `target`, `scope` (`organization` or `platform`), `organization_id`, `action`, and `outcome`. Authenticated 403 denials on privileged user routes also record `outcome=denied`. Inspect `privileged_operation` lines on the API process log. Logs must not include tokens, secrets, emails, or request bodies. Missing or invalid authentication stays 401 and is not audited.
 
 ## Who does what
 

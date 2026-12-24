@@ -30,7 +30,9 @@ USM-29 documents optional `org_id`, memberships, and `platform:admin`; see also 
 
 Full bearer strings: `DEV_ADMIN_TOKEN`, `DEV_VIEWER_TOKEN`, and `DEV_PLATFORM_TOKEN` in [`.env.example`](.env.example) (minted with `DEV_JWT_SECRET`).
 
-When `AUTH_MODE=dev`, the API seeds `dev|admin` as an active admin membership of `org_local` and seeds a server-side platform grant for `dev|platform`. Platform privilege is never inferred from a missing organization. See [docs/auth0-claims.md](docs/auth0-claims.md) and [docs/api-usm-29.md](docs/api-usm-29.md).
+When `AUTH_MODE=dev` and the seeded organizations include `org_local`, the API seeds `dev|admin` as an active admin membership of `org_local` and seeds a server-side platform grant for `dev|platform`. Omitting `org_local` skips both fixtures; platform callers must mint a token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips seeding entirely. Platform privilege is never inferred from a missing organization. See [docs/auth0-claims.md](docs/auth0-claims.md) and [docs/api-usm-29.md](docs/api-usm-29.md).
+
+Privileged user-route reads and writes, including authenticated 403 denials, emit `privileged_operation` lines on the API process log. Each line includes `actor`, `target`, `scope`, `organization_id`, `action`, and `outcome`. Audit lines omit tokens, emails, and request bodies. Inspect the `user-admin-service` process output. Missing or invalid authentication stays 401 and is not audited.
 
 ### Swagger Authorize
 
