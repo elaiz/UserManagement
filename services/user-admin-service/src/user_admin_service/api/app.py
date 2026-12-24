@@ -9,6 +9,7 @@ from user_admin_service.adapters.memory import (
     build_memory_ports,
     seed_identity_membership,
 )
+from user_admin_service.api.audit import configure_audit_logging
 from user_admin_service.api.auth import ForbiddenError, UnauthorizedError
 from user_admin_service.api.errors import ConflictError, NotFoundError, ValidationError
 from user_admin_service.api.routers import admin, health, platform, users
@@ -24,22 +25,24 @@ def _auth_mode() -> str:
 
 def _seed_dev_directory(store, platform_privileges: MemoryPlatformPrivilege) -> None:
     """Local AUTH_MODE=dev fixtures: org admin membership and platform grant."""
-    if "org_local" in store.organizations:
-        seed_identity_membership(
-            store,
-            user_id="dev|admin",
-            email="dev-admin@local",
-            organization_id="org_local",
-            roles=[Role.ADMIN],
-            apps=[AppId.USM, AppId.MUL],
-            status=UserStatus.ACTIVE,
-        )
+    if "org_local" not in store.organizations:
+        return
+    seed_identity_membership(
+        store,
+        user_id="dev|admin",
+        email="dev-admin@local",
+        organization_id="org_local",
+        roles=[Role.ADMIN],
+        apps=[AppId.USM, AppId.MUL],
+        status=UserStatus.ACTIVE,
+    )
     platform_privileges.grant("dev|platform")
 
 
 def create_app(
     seed_organizations: list[Organization] | None = None,
 ) -> FastAPI:
+    configure_audit_logging()
     app = FastAPI(title="UserManagement Admin API")
 
     directory, invitation, organizations, store = build_memory_ports(

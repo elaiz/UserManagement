@@ -66,7 +66,9 @@ router = APIRouter(prefix="/v1/platform/users", tags=["platform-users"])
 )
 def invite(
     body: PlatformInviteUserRequest,
-    access: PlatformAccess = Depends(require_platform_operation("admin:users")),
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:users", "invite_user")
+    ),
     invitation: InvitationPort = Depends(get_invitation),
     organizations: OrganizationPort = Depends(get_organizations),
 ) -> dict[str, Any]:
@@ -80,6 +82,16 @@ def invite(
             roles,
             body.apps,
         )
+    except ForbiddenError:
+        record_audit(
+            actor=access.principal.sub,
+            target=None,
+            scope="platform",
+            organization_id=body.organization_id,
+            action="invite_user",
+            outcome="denied",
+        )
+        raise
     except DirectoryConflictError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -119,7 +131,9 @@ def invite(
     summary="List users in an organization, independent users, or all projections",
 )
 def list_all(
-    access: PlatformAccess = Depends(require_platform_operation("admin:users")),
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:users", "list_users")
+    ),
     directory: UserDirectoryPort = Depends(get_directory),
     organization_id: str | None = Query(default=None),
     independent: bool = Query(default=False),
@@ -152,7 +166,9 @@ def list_all(
 def patch_roles(
     user_id: str,
     body: PlatformAssignRolesRequest,
-    access: PlatformAccess = Depends(require_platform_operation("admin:roles")),
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:roles", "assign_roles")
+    ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:
     try:
@@ -163,6 +179,16 @@ def patch_roles(
             roles,
             body.organization_id,
         )
+    except ForbiddenError:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="platform",
+            organization_id=body.organization_id,
+            action="assign_roles",
+            outcome="denied",
+        )
+        raise
     except KeyError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -192,7 +218,9 @@ def patch_roles(
 def patch_apps(
     user_id: str,
     body: PlatformAssignAppsRequest,
-    access: PlatformAccess = Depends(require_platform_operation("admin:apps")),
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:apps", "assign_apps")
+    ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:
     try:

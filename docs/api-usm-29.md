@@ -40,6 +40,14 @@ Super Administrator routes require `platform:admin` on the token **and** a serve
 
 USM-31 owns global directory pagination and search. These platform operations exist so USM-29 can prove cross-organization and independent access.
 
+## DevAuth seeding
+
+When `AUTH_MODE=dev` and `org_local` is among the seeded organizations, the API seeds an active `dev|admin` membership of `org_local` and a server-side platform grant for `dev|platform`. Omitting `org_local` skips both fixtures. Callers must mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips seeding.
+
+## Audit
+
+Privileged organization and platform user-route reads and writes emit `privileged_operation` lines on the API process log with `actor`, `target`, `scope`, `organization_id`, `action`, and `outcome`. Authenticated 403 denials, including viewer list and invite attempts, record `outcome=denied`. Audit lines omit tokens, emails, and request bodies. Missing or invalid authentication stays 401 and is not audited.
+
 ## Error shapes
 
 401 / 403 / 404 / 409 keep `{ "error", "message" }`. Missing or invalid authentication stays 401. Insufficient authority stays 403. Attempts to assign `platform:admin` or Super Administrator through invite or role APIs return 403.

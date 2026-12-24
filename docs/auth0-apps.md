@@ -95,8 +95,8 @@ In the development tenant:
    the Auth0 `user_id` (the same `sub` the API will see) in the ticket, never
    secrets.
 4. Create the matching server-side assignment for that `sub`. Local
-   `AUTH_MODE=dev` seeds `dev|platform`; production wiring lands with later
-   Management API work (USM-12+).
+   `AUTH_MODE=dev` seeds `dev|platform` only when `org_local` is present;
+   production wiring lands with later Management API work (USM-12+).
 5. Confirm the operator can obtain a token that includes `platform:admin` and
    omits `org_id` once the post-login Action from USM-10 is in place. Until
    then, local `DEV_PLATFORM_TOKEN` is the documented fixture.

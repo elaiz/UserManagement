@@ -68,7 +68,7 @@ router = APIRouter(prefix="/v1/admin/users", tags=["admin-users"])
 def invite(
     body: InviteUserRequest,
     access: OrganizationAccess = Depends(
-        require_organization_operation("admin:users")
+        require_organization_operation("admin:users", "invite_user")
     ),
     invitation: InvitationPort = Depends(get_invitation),
     organizations: OrganizationPort = Depends(get_organizations),
@@ -96,6 +96,16 @@ def invite(
             roles,
             body.apps,
         )
+    except ForbiddenError:
+        record_audit(
+            actor=access.principal.sub,
+            target=None,
+            scope="organization",
+            organization_id=organization_id,
+            action="invite_user",
+            outcome="denied",
+        )
+        raise
     except DirectoryConflictError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -136,7 +146,7 @@ def invite(
 )
 def list_all(
     access: OrganizationAccess = Depends(
-        require_organization_operation("admin:users")
+        require_organization_operation("admin:users", "list_users")
     ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> list[dict[str, Any]]:
@@ -165,7 +175,7 @@ def patch_roles(
     user_id: str,
     body: AssignRolesRequest,
     access: OrganizationAccess = Depends(
-        require_organization_operation("admin:roles")
+        require_organization_operation("admin:roles", "assign_roles")
     ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:
@@ -177,6 +187,16 @@ def patch_roles(
             roles,
             access.organization_id,
         )
+    except ForbiddenError:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="organization",
+            organization_id=access.organization_id,
+            action="assign_roles",
+            outcome="denied",
+        )
+        raise
     except KeyError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -207,7 +227,7 @@ def patch_apps(
     user_id: str,
     body: AssignAppsRequest,
     access: OrganizationAccess = Depends(
-        require_organization_operation("admin:apps")
+        require_organization_operation("admin:apps", "assign_apps")
     ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:

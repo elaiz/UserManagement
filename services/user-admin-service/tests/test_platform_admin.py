@@ -81,6 +81,7 @@ def _seed_shared_member(app, user_id: str, email: str) -> None:
 
 def test_platform_admin_invites_across_orgs_and_independently() -> None:
     app = create_app(seed_organizations=[ORG_A, ORG_B])
+    app.state.platform_privileges.grant("dev|platform")
     token = mint_platform_token()
     with TestClient(app) as client:
         first = client.post(
@@ -212,6 +213,7 @@ def test_shared_member_does_not_union_memberships() -> None:
     _seed_admin(app, "dev|admin-a", "admin-a@local", ORG_A.id)
     token_a = _admin_token("dev|admin-a", ORG_A.id, "admin-a@local")
     platform = mint_platform_token()
+    app.state.platform_privileges.grant("dev|platform")
     shared_id = "dev|shared"
     _seed_shared_member(app, shared_id, "shared@example.com")
 
@@ -468,6 +470,7 @@ def test_audit_log_omits_secrets(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     token = mint_admin_token()
+    viewer = mint_viewer_token()
     with caplog.at_level(logging.INFO, logger="user_admin_service.audit"):
         with TestClient(create_app()) as client:
             response = client.post(
@@ -481,12 +484,20 @@ def test_audit_log_omits_secrets(
                 },
             )
             assert response.status_code == 201
+            listed = client.get("/v1/admin/users", headers=_auth(token))
+            assert listed.status_code == 200
+            denied = client.get("/v1/admin/users", headers=_auth(viewer))
+            assert denied.status_code == 403
     joined = " ".join(record.getMessage() for record in caplog.records)
     assert "dev|admin" in joined
     assert "invite_user" in joined
+    assert "list_users" in joined
     assert "allowed" in joined
     assert "organization" in joined
+    assert "dev|viewer" in joined
+    assert "denied" in joined
     assert token not in joined
+    assert viewer not in joined
     assert "audit.user@example.com" not in joined
     assert "Bearer" not in joined
 
@@ -557,3 +568,31 @@ def test_auth0_mode_does_not_seed_platform_grant(
     app = create_app()
     assert not app.state.platform_privileges.is_granted("dev|platform")
     assert app.state.directory.get_identity(UserId("dev|admin")) is None
+
+
+def test_dev_mode_seeds_platform_grant_only_with_org_local() -> None:
+    seeded = create_app(seed_organizations=[LOCAL])
+    assert seeded.state.platform_privileges.is_granted("dev|platform")
+    assert seeded.state.directory.active_membership("dev|admin", LOCAL.id) is not None
+
+    omitted = create_app(seed_organizations=[ORG_A, ORG_B])
+    assert not omitted.state.platform_privileges.is_granted("dev|platform")
+    token = mint_platform_token()
+    with TestClient(omitted) as client:
+        denied = client.get("/v1/platform/users", headers=_auth(token))
+        assert denied.status_code == 403
+        omitted.state.platform_privileges.grant("dev|platform")
+        allowed = client.get("/v1/platform/users", headers=_auth(token))
+        assert allowed.status_code == 200
+
+
+def test_audit_logger_emits_on_process_handler() -> None:
+    from user_admin_service.api.audit import logger as audit_logger
+
+    create_app()
+    assert audit_logger.level == logging.INFO
+    assert audit_logger.propagate is True
+    assert any(
+        getattr(handler, "_user_admin_service_audit_handler", False)
+        for handler in audit_logger.handlers
+    )
