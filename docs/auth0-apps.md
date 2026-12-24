@@ -161,8 +161,8 @@ npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --int
    Client IDs do not replace `usm` and `mul` in the [claims](auth0-claims.md).
 3. Set `AUTH0_DOMAIN` in the ignored root `.env` to the tenant hostname only,
    without scheme or path. Keep `AUTH0_AUDIENCE=https://api.usm.elaiz.local`.
-   Set `AUTH0_USM_CLIENT_ID` to the USM Admin Client ID and `AUTH0_MUL_CLIENT_ID`
-   to the MUL Host Client ID.
+   Set `AUTH0_USM_CLIENT_ID` to the Cubicle Ninja User Management Client ID and
+   `AUTH0_MUL_CLIENT_ID` to the Cubicle Ninja MultiProcessor Client ID.
    Leave local practice on `AUTH_MODE=dev`. Hosted login can succeed while the
    API still fail-closes Auth0 tokens. The post-login Action (USM-10), SPA
    login (USM-19), and service JWT validation (USM-19+) are separate work.
