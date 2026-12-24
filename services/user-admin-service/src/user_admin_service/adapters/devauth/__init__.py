@@ -9,7 +9,13 @@ from user_admin_service.adapters.devauth.claims import (
     CLAIM_ROLES,
     DEFAULT_DEV_JWT_SECRET,
 )
-from user_admin_service.adapters.devauth.tokens import mint_admin_token, mint_viewer_token
+from user_admin_service.adapters.devauth.tokens import (
+    mint_admin_token,
+    mint_independent_token,
+    mint_platform_token,
+    mint_token,
+    mint_viewer_token,
+)
 
 __all__ = [
     "AUDIENCE",
@@ -21,5 +27,8 @@ __all__ = [
     "DevAuthAdapter",
     "Principal",
     "mint_admin_token",
+    "mint_independent_token",
+    "mint_platform_token",
+    "mint_token",
     "mint_viewer_token",
 ]

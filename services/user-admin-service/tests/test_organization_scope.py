@@ -9,9 +9,10 @@ from user_admin_service.adapters.devauth import (
     DEFAULT_DEV_JWT_SECRET,
     mint_admin_token,
 )
+from user_admin_service.adapters.memory import seed_identity_membership
 from user_admin_service.api.app import create_app
 from user_admin_service.application import get_user, invite_user
-from user_admin_service.domain import AppId, Email, Organization, Role, UserId
+from user_admin_service.domain import AppId, Email, Organization, Role, UserId, UserStatus
 
 LOCAL = Organization(id="org_local", name="Local Dev Org")
 OTHER = Organization(id="org_other", name="Other Org")
@@ -26,6 +27,18 @@ INVITE_OTHER = {
 
 def _auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def _seed_admin_membership(app, organization_id: str) -> None:
+    seed_identity_membership(
+        app.state.store,
+        user_id="dev|admin",
+        email="dev-admin@local",
+        organization_id=organization_id,
+        roles=[Role.ADMIN],
+        apps=[AppId.USM, AppId.MUL],
+        status=UserStatus.ACTIVE,
+    )
 
 
 def test_invite_into_another_organization_is_403(
@@ -47,7 +60,8 @@ def test_invite_into_another_organization_is_403(
 
         listed = client.get("/v1/admin/users", headers=_auth(token))
         assert listed.status_code == 200
-        assert listed.json() == []
+        assert all(user["email"] != "foreign@example.com" for user in listed.json())
+        assert all(user["organization_id"] == LOCAL.id for user in listed.json())
 
 
 def test_list_returns_only_the_principal_organization(
@@ -56,6 +70,7 @@ def test_list_returns_only_the_principal_organization(
     monkeypatch.setenv("AUTH_MODE", "dev")
     monkeypatch.setenv("DEV_JWT_SECRET", DEFAULT_DEV_JWT_SECRET)
     app = create_app(seed_organizations=[LOCAL, OTHER])
+    _seed_admin_membership(app, OTHER.id)
     foreign = invite_user(
         app.state.invitation,
         app.state.organizations,
@@ -83,14 +98,21 @@ def test_list_returns_only_the_principal_organization(
 
         local_list = client.get("/v1/admin/users", headers=_auth(local_token))
         assert local_list.status_code == 200
-        assert [user["id"] for user in local_list.json()] == [local_id]
+        local_ids = [user["id"] for user in local_list.json()]
+        assert local_id in local_ids
+        assert str(foreign.id) not in local_ids
         assert all(
             user["organization_id"] == LOCAL.id for user in local_list.json()
         )
 
         other_list = client.get("/v1/admin/users", headers=_auth(other_token))
         assert other_list.status_code == 200
-        assert [user["id"] for user in other_list.json()] == [str(foreign.id)]
+        other_ids = [user["id"] for user in other_list.json()]
+        assert str(foreign.id) in other_ids
+        assert local_id not in other_ids
+        assert all(
+            user["organization_id"] == OTHER.id for user in other_list.json()
+        )
 
 
 def test_updates_for_another_organization_are_404_and_do_not_apply(
@@ -99,6 +121,7 @@ def test_updates_for_another_organization_are_404_and_do_not_apply(
     monkeypatch.setenv("AUTH_MODE", "dev")
     monkeypatch.setenv("DEV_JWT_SECRET", DEFAULT_DEV_JWT_SECRET)
     app = create_app(seed_organizations=[LOCAL, OTHER])
+    _seed_admin_membership(app, OTHER.id)
     foreign = invite_user(
         app.state.invitation,
         app.state.organizations,

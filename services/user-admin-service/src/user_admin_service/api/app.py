@@ -1,14 +1,40 @@
+import os
+
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from user_admin_service.adapters.memory import build_memory_ports
+from user_admin_service.adapters.memory import (
+    MemoryPlatformPrivilege,
+    build_memory_ports,
+    seed_identity_membership,
+)
 from user_admin_service.api.auth import ForbiddenError, UnauthorizedError
-from user_admin_service.api.errors import NotFoundError
-from user_admin_service.api.routers import admin, health, users
-from user_admin_service.domain import Organization
+from user_admin_service.api.errors import ConflictError, NotFoundError, ValidationError
+from user_admin_service.api.routers import admin, health, platform, users
+from user_admin_service.domain import AppId, Organization, Role, UserStatus
 
 # Matches DevAuth demo org_id so invite works with local tokens.
 _DEFAULT_ORG = Organization(id="org_local", name="Local Dev Org")
+
+
+def _auth_mode() -> str:
+    return os.getenv("AUTH_MODE", "auth0").strip().lower()
+
+
+def _seed_dev_directory(store, platform_privileges: MemoryPlatformPrivilege) -> None:
+    """Local AUTH_MODE=dev fixtures: org admin membership and platform grant."""
+    if "org_local" in store.organizations:
+        seed_identity_membership(
+            store,
+            user_id="dev|admin",
+            email="dev-admin@local",
+            organization_id="org_local",
+            roles=[Role.ADMIN],
+            apps=[AppId.USM, AppId.MUL],
+            status=UserStatus.ACTIVE,
+        )
+    platform_privileges.grant("dev|platform")
 
 
 def create_app(
@@ -16,18 +42,25 @@ def create_app(
 ) -> FastAPI:
     app = FastAPI(title="UserManagement Admin API")
 
-    directory, invitation, organizations, _store = build_memory_ports(
+    directory, invitation, organizations, store = build_memory_ports(
         seed_organizations=(
             [_DEFAULT_ORG] if seed_organizations is None else seed_organizations
         )
     )
+    platform_privileges = MemoryPlatformPrivilege(store)
+    if _auth_mode() == "dev":
+        _seed_dev_directory(store, platform_privileges)
+
     app.state.directory = directory
     app.state.invitation = invitation
     app.state.organizations = organizations
+    app.state.platform_privileges = platform_privileges
+    app.state.store = store
 
     app.include_router(health.router)
     app.include_router(admin.router)
     app.include_router(users.router)
+    app.include_router(platform.router)
 
     @app.exception_handler(UnauthorizedError)
     async def unauthorized_handler(
@@ -54,6 +87,33 @@ def create_app(
         return JSONResponse(
             status_code=404,
             content={"error": "not_found", "message": exc.message},
+        )
+
+    @app.exception_handler(ConflictError)
+    async def conflict_handler(
+        _request: Request, exc: ConflictError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=409,
+            content={"error": "conflict", "message": exc.message},
+        )
+
+    @app.exception_handler(ValidationError)
+    async def api_validation_handler(
+        _request: Request, exc: ValidationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"error": "validation_error", "message": exc.message},
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(
+        _request: Request, _exc: RequestValidationError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"error": "validation_error", "message": "Invalid request"},
         )
 
     return app

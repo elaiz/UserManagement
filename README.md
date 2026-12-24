@@ -14,20 +14,23 @@ When `AUTH_MODE=auth0`, DevAuth tokens are rejected (Auth0 JWT validation lands 
 
 For tenant setup, see [Auth0 application and API registration](docs/auth0-apps.md).
 The [claim, role, and app-id contract](docs/auth0-claims.md) is shared with MUL.
+USM-29 documents optional `org_id`, memberships, and `platform:admin`; see also [API changes for USM-29](docs/api-usm-29.md). Existing single-organization in-memory records migrate to one identity plus one membership; rollback is allowed only while every identity still has exactly one membership.
 
 ### DevAuth demo identities
 
-| | Admin | Viewer (for USM-17 403 later) |
-|--|-------|-------------------------------|
-| email | `dev-admin@local` | `dev-viewer@local` |
-| `sub` | `dev\|admin` | `dev\|viewer` |
-| roles | `["admin"]` | `["viewer"]` |
-| permissions | `["admin:users","admin:roles","admin:apps","host:apps","media:submit"]` | `[]` |
-| apps | `["usm","mul"]` | `["usm"]` |
-| org_id | `org_local` | `org_local` |
-| aud | `https://api.usm.elaiz.local` | same |
+| | Admin | Viewer (for USM-17 403 later) | Platform Super Administrator |
+|--|-------|-------------------------------|------------------------------|
+| email | `dev-admin@local` | `dev-viewer@local` | `dev-platform@local` |
+| `sub` | `dev\|admin` | `dev\|viewer` | `dev\|platform` |
+| roles | `["admin"]` | `["viewer"]` | `["admin"]` |
+| permissions | `["admin:users","admin:roles","admin:apps","host:apps","media:submit"]` | `[]` | `["platform:admin","admin:users","admin:roles","admin:apps","host:apps","media:submit"]` |
+| apps | `["usm","mul"]` | `["usm"]` | `["usm"]` |
+| org_id | `org_local` | `org_local` | omitted |
+| aud | `https://api.usm.elaiz.local` | same | same |
 
-Full bearer strings: `DEV_ADMIN_TOKEN` and `DEV_VIEWER_TOKEN` in [`.env.example`](.env.example) (minted with `DEV_JWT_SECRET`).
+Full bearer strings: `DEV_ADMIN_TOKEN`, `DEV_VIEWER_TOKEN`, and `DEV_PLATFORM_TOKEN` in [`.env.example`](.env.example) (minted with `DEV_JWT_SECRET`).
+
+When `AUTH_MODE=dev`, the API seeds `dev|admin` as an active admin membership of `org_local` and seeds a server-side platform grant for `dev|platform`. Platform privilege is never inferred from a missing organization. See [docs/auth0-claims.md](docs/auth0-claims.md) and [docs/api-usm-29.md](docs/api-usm-29.md).
 
 ### Swagger Authorize
 
@@ -43,6 +46,7 @@ uv run --env-file ../../.env user-admin-service
 4. `GET /v1/admin/ping` → `200` with `ok`, `sub`, `roles`
 5. Clear Authorize or paste garbage → `401` `{"error":"unauthorized","message":"..."}`
 6. Restart with `AUTH_MODE=auth0` → same DevAuth token → `401`
+7. Paste `DEV_PLATFORM_TOKEN` and call `GET /v1/platform/users` → `200`
 
 ## Scope
 
@@ -67,6 +71,7 @@ Copy-Item .env.example .env
 | `DEV_JWT_SECRET` | HS256 secret for DevAuth JWTs (local only) |
 | `DEV_ADMIN_TOKEN` | Documented admin bearer JWT |
 | `DEV_VIEWER_TOKEN` | Documented viewer bearer JWT |
+| `DEV_PLATFORM_TOKEN` | Documented platform Super Administrator bearer JWT |
 
 ## Run the API
 
