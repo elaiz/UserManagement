@@ -1,6 +1,9 @@
 # Development tenant only. See docs/auth0-apps.md before importing.
 # Match existing clients by live name and Client ID. Do not create a second
 # USM SPA or MUL Native application.
+# USM-10 post-login Action source lives in docs/auth0-post-login-action.js.
+# Deploy CLI import stays limited to clients and resourceServers; bind the
+# Action on the Auth0 Login flow in the dashboard.
 resourceServers:
   - name: USM Admin API
     identifier: https://api.usm.elaiz.local
