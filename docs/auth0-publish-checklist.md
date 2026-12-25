@@ -11,8 +11,8 @@ production can wait; the MFA row must still be reviewed.
 - [ ] Auth0 application **Cubicle Ninja MultiProcessor** is a Native application
       (dashboard name; older docs used **MUL Host (mul)**)
 - [ ] USM callbacks, logout, and web origins include `http://localhost:5174`
-      and `http://localhost:5174/callback`; production HTTPS URLs filled or
-      explicitly deferred
+      and `http://localhost:5174/callback`
+- [ ] Production USM callbacks / logout / web origins: ________
 - [ ] MUL Native callback `multiprocessor://callback` and PKCE noted
 - [ ] API audience is `https://api.usm.elaiz.local`
 - [ ] Organizations on; post-login Action deployed (USM-10)
@@ -32,8 +32,10 @@ production can wait; the MFA row must still be reviewed.
 - [ ] SPA display name is **UserManagement**, matching the running admin-web
       HTML title and on-page heading
 - [ ] Universal Login branding uses the SPA display name **UserManagement**
-- [ ] Logout returns to `http://localhost:5174` in development; production
-      logout returns to the approved site origin
+- [ ] Logout returns to `/login`. In development, Auth0 logout currently
+      returns to `http://localhost:5174`, where UserManagement shows Sign in
+      until a `/login` route exists. Production logout URL stays blank until
+      approved.
 - [ ] No secrets in git, browser code, or test evidence
 - [ ] SPA Auth0 cache uses `localStorage` so the session survives reloads;
       XSS on the SPA origin could read those tokens (accepted trade-off; no
