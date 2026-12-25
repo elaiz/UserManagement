@@ -5,8 +5,10 @@ the original rows. USM-30 adds the USM login-policy and Google rows. Turning MFA
 on in production can wait; the MFA row must still be reviewed.
 
 - [ ] Tenant and domain recorded in the ticket and in the ignored root `.env`
-- [ ] **Cubicle Ninja User Management** is a Single Page Application
-- [ ] **Cubicle Ninja MultiProcessor** is a Native application
+- [ ] Auth0 application **Cubicle Ninja User Management** is a Single Page
+      Application (dashboard name; older docs used **USM Admin (usm)**)
+- [ ] Auth0 application **Cubicle Ninja MultiProcessor** is a Native application
+      (dashboard name; older docs used **MUL Host (mul)**)
 - [ ] USM callbacks, logout, and web origins include `http://localhost:5174`
       and `http://localhost:5174/callback`; production HTTPS URLs filled or
       explicitly deferred
@@ -16,16 +18,22 @@ on in production can wait; the MFA row must still be reviewed.
 - [ ] MFA plan reviewed (enable before non-dev users; optional on the free tenant)
 - [ ] Management API M2M app for user-admin-service exists; client id stays in
       Key Vault later, not in git
-- [ ] Universal Login branding uses the SPA display name
-      **Cubicle Ninja User Management**
+- [ ] SPA display name is **UserManagement**, matching the running admin-web
+      HTML title and on-page heading
+- [ ] Universal Login branding uses the SPA display name **UserManagement**
 - [ ] Logout returns to `http://localhost:5174` in development; production
-      logout returns to the approved site origin (`/login` once USM-19 exists)
+      logout returns to the approved site origin
 - [ ] No secrets in git, browser code, or test evidence
+- [ ] SPA Auth0 cache uses `localStorage` so the session survives reloads;
+      XSS on the SPA origin could read those tokens (accepted trade-off; no
+      client secret is stored)
 - [ ] USM Login Experience is **Both** and **Prompt for Credentials**
       (`organization_usage: allow`, `organization_require_behavior: post_login_prompt`)
 - [ ] USM client remains OIDC-conformant; PKCE, audience, and localhost:5174
       URLs are unchanged; no duplicate USM client was created
-- [ ] MUL Login Experience was left unchanged by USM-30
+- [ ] MUL Login Experience was left unchanged by USM-30 (live Individuals /
+      `organization_usage: deny`; do not expect stale USM-9 `require` /
+      `pre_login_prompt`)
 - [ ] Google / `google-oauth2` is enabled for Cubicle Ninja User Management
 - [ ] Participating organizations have Google enabled and **Membership On
       Authentication** off
