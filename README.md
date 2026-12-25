@@ -25,6 +25,10 @@ for Google and personal or organization accounts are in
 [USM-30 verification](docs/auth0-usm-30-verification.md).
 The [claim, role, and app-id contract](docs/auth0-claims.md) is shared with MUL.
 USM-29 documents optional `org_id`, memberships, and `platform:admin`; see also [API changes for USM-29](docs/api-usm-29.md). Existing single-organization in-memory records migrate to one identity plus one membership; rollback is allowed only while every identity still has exactly one membership.
+The Auth0 post-login Action source is [docs/auth0-post-login-action.js](docs/auth0-post-login-action.js).
+USM-10 copies context-specific claims for personal, organization, and platform
+sessions. Manual token checks are in
+[USM-10 verification](docs/auth0-usm-10-verification.md).
 
 ### DevAuth demo identities
 
@@ -122,6 +126,7 @@ changing those values. Do not put a client secret in the SPA.
 .env.example
 .gitignore
 docs/
+  auth0-post-login-action.js
 auth0/
 services/
   user-admin-service/      FastAPI admin API (src layout, uv)

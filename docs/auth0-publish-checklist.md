@@ -1,8 +1,9 @@
 # Auth0 publish checklist
 
 Use this list before inviting real people. Each line is a checkbox. USM-11 owns
-the original rows. USM-30 adds the USM login-policy and Google rows. Turning MFA
-on in production can wait; the MFA row must still be reviewed.
+the original rows. USM-30 adds the USM login-policy and Google rows. USM-10
+adds Organizations fixtures and the post-login Action. Turning MFA on in
+production can wait; the MFA row must still be reviewed.
 
 - [ ] Tenant and domain recorded in the ticket and in the ignored root `.env`
 - [ ] Auth0 application **Cubicle Ninja User Management** is a Single Page
@@ -15,6 +16,16 @@ on in production can wait; the MFA row must still be reviewed.
 - [ ] MUL Native callback `multiprocessor://callback` and PKCE noted
 - [ ] API audience is `https://api.usm.elaiz.local`
 - [ ] Organizations on; post-login Action deployed (USM-10)
+- [ ] Organizations `elaiz-dev` and `elaiz-dev-b` exist; Cubicle Ninja was left
+      in place; Membership On Authentication stays off
+- [ ] Fixture users have scoped `app_metadata.elaiz` assignments; flat
+      `app_metadata.roles` / `apps` are not used as token grants
+- [ ] Post-login Action source matches
+      [docs/auth0-post-login-action.js](auth0-post-login-action.js) and is bound
+      on the Login flow
+- [ ] Organization tokens carry only that membership; personal tokens omit
+      `org_id`; platform tokens include `platform:admin` only on a
+      no-organization Super Administrator session
 - [ ] MFA plan reviewed (enable before non-dev users; optional on the free tenant)
 - [ ] Management API M2M app for user-admin-service exists; client id stays in
       Key Vault later, not in git

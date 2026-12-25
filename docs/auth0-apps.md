@@ -1,4 +1,4 @@
-# Auth0 development registration (USM-9, login policy USM-30)
+# Auth0 development registration (USM-9, login policy USM-30, claims USM-10)
 
 [`auth0/tenant.yaml`](../auth0/tenant.yaml) defines the intended settings for one
 development tenant shared by USM and MUL. It contains no tenant credentials or
@@ -7,9 +7,10 @@ verified in Auth0.
 
 USM-9 registered the applications. USM-30 sets USM login policy and Google
 sign-in, and the admin-web SPA now starts Authorization Code + PKCE login,
-handles `/callback`, and signs out. It does not change the Native MUL client's
-login policy, add the post-login Action (USM-10), or validate Auth0 JWTs in the
-API (later USM-19 work).
+handles `/callback`, and signs out. USM-10 adds Organizations fixtures and the
+post-login Action that copies context-specific claims. It does not change the
+Native MUL client's login policy or validate Auth0 JWTs in the API (later
+USM-19 work).
 
 ## Dashboard settings
 
@@ -177,8 +178,9 @@ npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --int
    Set `AUTH0_USM_CLIENT_ID` to the Cubicle Ninja User Management Client ID and
    `AUTH0_MUL_CLIENT_ID` to the Cubicle Ninja MultiProcessor Client ID.
    Leave local practice on `AUTH_MODE=dev`. The SPA can complete hosted login
-   while the API still fail-closes Auth0 tokens. The post-login Action
-   (USM-10) and service JWT validation (USM-19+) are separate work.
+   while the API still fail-closes Auth0 tokens. Deploy the USM-10 post-login
+   Action from [docs/auth0-post-login-action.js](auth0-post-login-action.js).
+   Service JWT validation (USM-19+) is separate work.
 
 The SPA reads those same public values from the repo-root `.env` through Vite.
 Restart `npm run dev` after changing them. The browser bundle must not contain
@@ -213,10 +215,76 @@ In the development tenant:
 4. Create the matching server-side assignment for that `sub`. Local
    `AUTH_MODE=dev` seeds `dev|platform` only when `org_local` is present;
    production wiring lands with later Management API work (USM-12+).
-5. Confirm the operator can obtain a token that includes `platform:admin` and
-   omits `org_id` once the post-login Action from USM-10 is in place. Until
-   then, local `DEV_PLATFORM_TOKEN` is the documented fixture.
+5. Confirm the operator can obtain a no-organization token that includes
+   `platform:admin` and omits `org_id` after the USM-10 Action is deployed.
+   Choosing an organization must suppress `platform:admin`. Until live Auth0
+   tokens are checked, local `DEV_PLATFORM_TOKEN` remains the API fixture.
 
 To revoke Super Administrator authority, remove the Auth0 role assignment
 **and** the server-side grant, then confirm platform routes return 403. Invite
 and role APIs cannot perform this bootstrap.
+
+## Organizations, fixtures, and the post-login Action (USM-10)
+
+USM-10 enables context-specific claims. Tokens describe the current personal,
+organization, or platform session. They never union rights from every
+organization a person belongs to. Keep the existing **Cubicle Ninja**
+organization. Do not reuse it as the `elaiz-dev` fixture. Do not PATCH the MUL
+Native client.
+
+Dashboard secrets, passwords, live JWTs, and refresh tokens stay out of git.
+
+### Organizations
+
+1. Confirm **Organizations** are enabled on the development tenant.
+2. Create organization name `elaiz-dev`, display name **Elaiz Dev**.
+3. Create a second organization name `elaiz-dev-b`, display name **Elaiz Dev B**.
+4. On both new organizations, enable the Database connection and **Google**.
+   Leave **Membership On Authentication** (`assign_membership_on_login`) **off**.
+   Do not auto-join by email domain.
+
+Record generated `org_…` ids in the ticket or in redacted verification notes.
+The id is not a secret, but do not paste tokens next to it. Do not commit live
+JWTs.
+
+### Fixture matrix
+
+Create these Auth0 users in the operator secret store. Passwords never go in
+git. The `elaiz-dev` admin is **not** a Super Administrator.
+
+| Fixture | Membership | `app_metadata.elaiz` intent |
+|---|---|---|
+| Elaiz Dev admin | member of `elaiz-dev` | that org: `status: active`, role `admin`, apps `usm` and `mul` |
+| Second-org member | member of `elaiz-dev-b` (may be the same person as the Elaiz Dev admin) | that org: `status: active`, role `editor` (not `admin` or `viewer`), and only that org's apps |
+| Independent account | zero memberships | `personal` without admin grants; `platform_granted: false` |
+| Platform operator | USM-29 Super Administrator bootstrap | no-organization login; set `platform_granted: true` **and** assign tenant role **Super Administrator**. The Action copies `platform:admin` when either Auth0 signal is present; the API still requires the server-side grant |
+
+Write scoped `app_metadata.elaiz` as documented in
+[auth0-claims.md](auth0-claims.md#scoped-assignment-storage). If a user still
+has flat `roles` / `apps`, rewrite those fields; the Action ignores them.
+
+Auth0 organization member roles may be assigned as a dashboard convenience.
+The Action still reads grants from `app_metadata.elaiz`. If they diverge, the
+metadata assignment wins, including a deny when the assignment is missing or
+inactive.
+
+### Deploy the Action
+
+Deploy CLI import in this repo stays limited to `clients` and `resourceServers`.
+Configure the Action in the dashboard:
+
+1. **Actions → Library → Build Custom**. Trigger: **Login / Post Login**.
+2. Name it so operators can recognize the USM claims Action.
+3. Paste the contents of
+   [docs/auth0-post-login-action.js](auth0-post-login-action.js). Do not add
+   secrets.
+4. Deploy the Action, then **Actions → Flows → Login** and drag it into the
+   post-login flow. Apply.
+5. Keep the dashboard source identical to git.
+
+The Action writes `https://elaiz.app/roles`, `permissions`, `apps`, and
+optional `org_id` on the access token and ID token. Personal and platform
+sessions omit `org_id`. Google sign-in still proves identity only.
+
+Manual claim checks are in
+[docs/auth0-usm-10-verification.md](auth0-usm-10-verification.md).

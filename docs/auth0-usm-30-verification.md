@@ -4,9 +4,9 @@ These checks are manual. They are separate from `uv run pytest` and any later
 CI. Pytest does not prove Auth0 or Google login.
 
 Google proves identity only. Ordinary sign-in never grants administration.
-Until USM-10 copies trusted claims and later work validates Auth0 JWTs, a
-successful Google login still cannot call the admin API. `AUTH_MODE=auth0`
-continues to fail closed.
+USM-10 copies trusted claims onto Auth0 tokens. Until later work validates
+Auth0 JWTs, a successful Google login still cannot call the admin API.
+`AUTH_MODE=auth0` continues to fail closed.
 
 Do not record emails, tokens, client secrets, Google secrets, or screenshots
 that show secrets.
@@ -64,8 +64,10 @@ Dashboard checks:
 - Google Try Connection succeeds for USM.
 - Participating organizations have Google enabled and auto-membership off.
 
-USM-10 must copy context claims from trusted assignments. Google, hosted
-domain, and email domain must not grant roles, apps, or `platform:admin`.
+USM-10 copies context claims from trusted `app_metadata.elaiz` assignments.
+Google, hosted domain, and email domain must not grant roles, apps, or
+`platform:admin`. Claim checks live in
+[docs/auth0-usm-10-verification.md](auth0-usm-10-verification.md).
 
 ## Results (2026-12-24, development tenant, SPA rework)
 
