@@ -6,8 +6,10 @@ generated IDs. Registration is complete only after the settings are applied and
 verified in Auth0.
 
 USM-9 registered the applications. USM-30 sets USM login policy and Google
-sign-in. It does not change the Native MUL client's login policy, implement SPA
-login screens (USM-19), or add the post-login Action (USM-10).
+sign-in, and the admin-web SPA now starts Authorization Code + PKCE login,
+handles `/callback`, and signs out. It does not change the Native MUL client's
+login policy, add the post-login Action (USM-10), or validate Auth0 JWTs in the
+API (later USM-19 work).
 
 ## Dashboard settings
 
@@ -20,17 +22,21 @@ Under **Applications → Applications**, use the existing public clients. Match
 them by Client ID in the ignored root `.env`, not by an older name. Do not
 register a duplicate client.
 
-| [Product id](auth0-claims.md#app-identifiers) | Application name | Application type |
+| [Product id](auth0-claims.md#app-identifiers) | Auth0 application name | Application type |
 |---|---|---|
 | `usm` | Cubicle Ninja User Management | Single Page Application |
 | `mul` | Cubicle Ninja MultiProcessor | Native |
 
-The Universal Login display name for the SPA is **Cubicle Ninja User Management**.
+The SPA display name is **UserManagement**. That is the HTML title and heading
+rendered by [admin-web](../apps/admin-web/index.html). The Auth0 application
+name above is the dashboard client name and must not replace the SPA display
+name. Older docs used **USM Admin (usm)** and **MUL Host (mul)**; do not rename
+the live clients again, because Deploy CLI matches by name.
 
 For both, set **Token Endpoint Authentication Method** to **None** and enable
 only **Authorization Code**. The clients must use PKCE, not a client secret.
 The USM client must stay OIDC-conformant so Auth0 can prompt for credentials
-before an organization.
+before an organization. The SPA never ships a `client_secret`.
 
 ### USM Login Experience (USM-30)
 
@@ -53,16 +59,22 @@ create organizations, grant memberships, or enroll people from an email domain.
 
 ### MUL Login Experience
 
-USM-30 does not change **Cubicle Ninja MultiProcessor**. Leave its saved Login
-Experience as it is. USM-9 wrote `organization_usage: require` and
-`organization_require_behavior: pre_login_prompt` into the manifest, matching
-the Business Users / Prompt for Organization instructions of that story. The
-live Native client currently uses Auth0 **Individuals**
+USM-30 does not change the Native MUL client. Leave its saved Login Experience
+as it is. Locate it in the dashboard by Client ID or callback
+`multiprocessor://callback` if the live name is **Cubicle Ninja MultiProcessor**
+rather than **MUL Host (mul)**.
+
+USM-9 wrote `organization_usage: require` and
+`organization_require_behavior: pre_login_prompt` into an earlier manifest,
+matching the Business Users / Prompt for Organization instructions of that
+story. The live Native client currently uses Auth0 **Individuals**
 (`organization_usage: deny`). On the development tenant, an authorize
 request that includes `organization` is rejected with **parameter organization
 is not allowed for this client**. USM-30 records that live `deny` in the
 manifest so a later import cannot rewrite MUL to the stale USM-9 `require`
-value. Do not PATCH the MUL client in this story.
+value. Do not PATCH the MUL client in this story. QA for “MUL unchanged” must
+compare against that live Individuals / `deny` policy, not the stale USM-9
+`require` / `pre_login_prompt` values.
 
 ### USM URLs
 
@@ -76,12 +88,12 @@ For **Cubicle Ninja User Management**, use these URLs for the
 | Allowed Web Origins | `http://localhost:5174` |
 | Allowed Origins (CORS) | `http://localhost:5174` |
 
-The SPA can use `http://localhost:5174/callback` as its `redirect_uri` once it
-handles that route (USM-19). The root URL remains allowed for redirects and is
-the logout `returnTo`. Don't add port 5173 or wildcards. Production needs its
-own approved HTTPS URLs, not localhost entries.
+The SPA uses `http://localhost:5174/callback` as its `redirect_uri` and handles
+that route with PKCE. The root URL remains allowed for redirects and is the
+logout `returnTo`. Don't add port 5173 or wildcards. Production needs its own
+approved HTTPS URLs, not localhost entries.
 
-For **Cubicle Ninja MultiProcessor**, save `multiprocessor://callback` under
+For the Native MUL client, save `multiprocessor://callback` under
 **Allowed Callback URLs** as a Native PKCE placeholder until MUL selects its
 desktop sign-in flow. Registration alone does not configure a desktop URI
 handler.
@@ -138,7 +150,8 @@ import. Auth0 Deploy CLI matches clients by name; importing the updated
 manifest against the old name creates a second SPA. Do the same for MUL if the
 live Native client is still named **MUL Host (mul)**: rename it to
 **Cubicle Ninja MultiProcessor** before import. Confirm each live Client ID
-still matches the ignored root `.env`.
+still matches the ignored root `.env`. After those live names are in place, do
+not rename them again in later stories.
 
 For the CLI, use a clean PowerShell session at the repo root. Supply the
 development tenant hostname as `AUTH0_DOMAIN` and a short-lived deployment
@@ -163,9 +176,19 @@ npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --int
    without scheme or path. Keep `AUTH0_AUDIENCE=https://api.usm.elaiz.local`.
    Set `AUTH0_USM_CLIENT_ID` to the Cubicle Ninja User Management Client ID and
    `AUTH0_MUL_CLIENT_ID` to the Cubicle Ninja MultiProcessor Client ID.
-   Leave local practice on `AUTH_MODE=dev`. Hosted login can succeed while the
-   API still fail-closes Auth0 tokens. The post-login Action (USM-10), SPA
-   login (USM-19), and service JWT validation (USM-19+) are separate work.
+   Leave local practice on `AUTH_MODE=dev`. The SPA can complete hosted login
+   while the API still fail-closes Auth0 tokens. The post-login Action
+   (USM-10) and service JWT validation (USM-19+) are separate work.
+
+The SPA reads those same public values from the repo-root `.env` through Vite.
+Restart `npm run dev` after changing them. The browser bundle must not contain
+a client secret, Google secret, or DevAuth signing secret.
+
+The SPA stores Auth0 tokens in `localStorage` (`cacheLocation="localstorage"`)
+so a signed-in session survives tab reloads and browser restarts. That
+persistence is a trade-off: XSS on the SPA origin could read those tokens. No
+client secret is stored there. Google sign-in still does not grant
+administration.
 
 Use the [publish checklist](auth0-publish-checklist.md) before inviting real
 people. Record USM-30 hosted-login checks in

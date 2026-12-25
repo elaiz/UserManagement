@@ -1,0 +1,25 @@
+export type Auth0PublicConfig = {
+  domain: string
+  clientId: string
+  audience: string
+}
+
+export function readAuth0PublicConfig(): Auth0PublicConfig | null {
+  const domain = (import.meta.env.VITE_AUTH0_DOMAIN ?? "").trim()
+  const clientId = (import.meta.env.VITE_AUTH0_USM_CLIENT_ID ?? "").trim()
+  const audience = (import.meta.env.VITE_AUTH0_AUDIENCE ?? "").trim()
+
+  if (!domain || !clientId || !audience) {
+    return null
+  }
+
+  return { domain, clientId, audience }
+}
+
+export function spaOrigin(): string {
+  return window.location.origin
+}
+
+export function spaCallbackUrl(): string {
+  return `${spaOrigin()}/callback`
+}

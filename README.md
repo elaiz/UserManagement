@@ -2,7 +2,7 @@
 
 ## What this is
 
-UserManagement is the admin API plus admin web app for managing users and invites for Elaiz apps. This repository is a skeleton only at this stage: a health endpoint, DevAuth for local API practice, and a hello page.
+UserManagement is the admin API plus admin web app for managing users and invites for Elaiz apps. The API still uses DevAuth for local practice. The SPA display name is **UserManagement** and can start Auth0 Universal Login.
 
 ## Login
 
@@ -14,8 +14,12 @@ When `AUTH_MODE=auth0`, DevAuth tokens are rejected (Auth0 JWT validation lands 
 
 For tenant setup, see [Auth0 application and API registration](docs/auth0-apps.md).
 USM login policy is **Both** and **Prompt for Credentials**, with Google as an
-identity connection. The SPA does not yet implement Universal Login; that is
-USM-19. Before inviting real people, use the
+identity connection. The SPA starts Auth0 Authorization Code + PKCE login from
+**Sign in**, completes `/callback`, and **Sign out** returns to
+`http://localhost:5174`. A signed-in Google identity is not administration.
+The API still fail-closes Auth0 tokens while `AUTH_MODE=auth0` JWT validation
+is unfinished. USM-19 will add DevAuth SPA fallback, API helpers, and `/users`
+protection. Before inviting real people, use the
 [Auth0 publish checklist](docs/auth0-publish-checklist.md). Hosted-login checks
 for Google and personal or organization accounts are in
 [USM-30 verification](docs/auth0-usm-30-verification.md).
@@ -106,6 +110,11 @@ npm install
 npm run dev      # http://localhost:5174 (5173 is reserved for MUL)
 npm run build
 ```
+
+The SPA reads public Auth0 settings from the ignored repo-root `.env`:
+`AUTH0_DOMAIN`, `AUTH0_USM_CLIENT_ID`, and `AUTH0_AUDIENCE`. Restart Vite after
+changing those values. Do not put a client secret in the SPA.
+
 
 ## Repo layout
 

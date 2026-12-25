@@ -7,6 +7,8 @@ resourceServers:
     signing_alg: RS256
 
 clients:
+  # Live Auth0 application name. Older docs used USM Admin (usm). Match by
+  # Client ID in the ignored root .env. SPA display name is UserManagement.
   - name: Cubicle Ninja User Management
     app_type: spa
     token_endpoint_auth_method: none
@@ -24,6 +26,8 @@ clients:
     allowed_origins:
       - http://localhost:5174
 
+  # Live Auth0 application name. Older docs used MUL Host (mul). Locate this
+  # Native client by Client ID or callback multiprocessor://callback.
   - name: Cubicle Ninja MultiProcessor
     app_type: native
     token_endpoint_auth_method: none
@@ -35,6 +39,8 @@ clients:
     # is not allowed for this client". USM-30 records that live deny so an
     # import cannot rewrite MUL to the stale USM-9 require value.
     organization_usage: deny
+    # organization_require_behavior is omitted because it does not apply when
+    # organization_usage is deny (Auth0 Individuals).
     # Placeholder until MUL selects its desktop sign-in flow.
     callbacks:
       - multiprocessor://callback
