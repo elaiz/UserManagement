@@ -5,7 +5,7 @@ description = "UserManagement admin API"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi",
-    "PyJWT",
+    "PyJWT[crypto]",
     "uvicorn[standard]",
 ]
 

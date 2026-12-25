@@ -13,8 +13,9 @@ discard the tokens. Do not record emails, passwords, live JWTs, refresh tokens,
 client secrets, or screenshots that show secrets. Generated organization ids
 may be noted as present or absent; do not paste tokens next to them.
 
-`AUTH_MODE=auth0` still fail-closes API calls until USM-19 validates Auth0 JWTs.
-A correct Auth0 access token is not yet accepted by user-admin-service.
+`AUTH_MODE=auth0` validates Auth0 RS256 access tokens (USM-19). A correct Auth0
+access token can pass `GET /v1/admin/ping`. Admin user routes still require live
+membership or a platform grant.
 
 ## Repeatable steps
 
@@ -98,7 +99,7 @@ substitute for live Auth0 tokens. No tokens or secrets were written to git.
 | Platform issuance is OR; API trust is AND | Pass (docs/source) | No-organization login copies `platform:admin` when `platform_granted` is true or the tenant Super Administrator role is present. The API still requires the token claim and a server-side grant. |
 | Inactive / missing / mismatch yield empty grants | Pass (source) | Organization id stays set when an organization session exists. Local harness confirmed empty roles, permissions, and apps. |
 | Second-org fixture pinned to editor | Pass (docs/source) | Fixture matrix and persona 2 require `editor`. Local harness second-org token carried `editor` and did not keep first-org `admin` grants. |
-| `AUTH_MODE=auth0` still fail-closed | Pass | `GET /v1/admin/ping` with a bearer token returned 401 `Auth0 authentication is not configured`. API JWT validation remains USM-19+. |
+| `AUTH_MODE=auth0` JWT validation | USM-19 | Blank `AUTH0_DOMAIN` still fail-closes. A configured tenant validates RS256 Auth0 access tokens. See [USM-19 verification](auth0-usm-19-verification.md). |
 | Existing pytest | Pass | `uv run pytest` in `services/user-admin-service`: 50 passed. |
 | Development tenant reachable | Pass | `https://dev-cubicle-ninja.us.auth0.com/.well-known/openid-configuration` returned the Auth0 issuer. |
 | Management API without token | Pass | `GET /api/v2/organizations` returned 401 Missing authentication. No deployment token was available. |
@@ -125,6 +126,7 @@ Operator follow-up before the story is closed:
 3. Paste, deploy, and bind
    [auth0-post-login-action.js](auth0-post-login-action.js).
 4. Complete the persona rows above with redacted claim values only.
-5. Confirm `AUTH_MODE=auth0` still returns 401 for API calls.
+5. Confirm a valid Auth0 access token returns 200 on ping, and a DevAuth HS256
+   token still returns 401 when `AUTH_MODE=auth0`.
 
 Keep results redacted. Do not record emails, tokens, or secrets.

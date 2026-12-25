@@ -1,14 +1,31 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
+import { BrowserRouter } from "react-router-dom"
 import { Auth0Provider } from "@auth0/auth0-react"
 import "./index.css"
 import App from "./App.tsx"
-import { readAuth0PublicConfig, spaCallbackUrl } from "./auth0-config.ts"
+import {
+  isDevAuthSpa,
+  readAuth0PublicConfig,
+  spaCallbackUrl,
+} from "./auth0-config.ts"
+import { Auth0SessionProvider, DevAuthSessionProvider } from "./auth/session.tsx"
 
 const root = createRoot(document.getElementById("root")!)
 const config = readAuth0PublicConfig()
+const devAuth = isDevAuthSpa()
 
-if (!config) {
+if (devAuth) {
+  root.render(
+    <StrictMode>
+      <BrowserRouter>
+        <DevAuthSessionProvider>
+          <App />
+        </DevAuthSessionProvider>
+      </BrowserRouter>
+    </StrictMode>,
+  )
+} else if (!config) {
   root.render(
     <StrictMode>
       <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-6 text-center">
@@ -31,11 +48,17 @@ if (!config) {
           redirect_uri: spaCallbackUrl(),
           audience: config.audience,
         }}
-        onRedirectCallback={() => {
-          window.location.replace("/")
+        onRedirectCallback={(appState) => {
+          const returnTo =
+            typeof appState?.returnTo === "string" ? appState.returnTo : "/users"
+          window.location.replace(returnTo)
         }}
       >
-        <App />
+        <BrowserRouter>
+          <Auth0SessionProvider>
+            <App />
+          </Auth0SessionProvider>
+        </BrowserRouter>
       </Auth0Provider>
     </StrictMode>,
   )

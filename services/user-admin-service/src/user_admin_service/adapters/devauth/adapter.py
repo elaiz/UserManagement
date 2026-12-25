@@ -2,28 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import jwt
 
-from user_admin_service.adapters.devauth.claims import (
-    AUDIENCE,
-    CLAIM_APPS,
-    CLAIM_ORG_ID,
-    CLAIM_PERMISSIONS,
-    CLAIM_ROLES,
-    DEFAULT_DEV_JWT_SECRET,
-)
-
-
-@dataclass(frozen=True, slots=True)
-class Principal:
-    sub: str
-    email: str
-    roles: list[str]
-    permissions: list[str]
-    apps: list[str]
-    org_id: str
+from user_admin_service.adapters.claim_keys import AUDIENCE
+from user_admin_service.adapters.claims import ClaimMappingError, principal_from_claims
+from user_admin_service.adapters.devauth.claims import DEFAULT_DEV_JWT_SECRET
+from user_admin_service.adapters.principal import Principal
 
 
 class DevAuthError(Exception):
@@ -53,21 +37,7 @@ class DevAuthAdapter:
         except jwt.PyJWTError as exc:
             raise DevAuthError(f"Invalid DevAuth token: {exc}") from exc
 
-        roles = payload.get(CLAIM_ROLES) or []
-        permissions = payload.get(CLAIM_PERMISSIONS) or []
-        apps = payload.get(CLAIM_APPS) or []
-        if not isinstance(roles, list):
-            raise DevAuthError("Invalid roles claim")
-        if not isinstance(permissions, list):
-            raise DevAuthError("Invalid permissions claim")
-        if not isinstance(apps, list):
-            raise DevAuthError("Invalid apps claim")
-
-        return Principal(
-            sub=str(payload["sub"]),
-            email=str(payload.get("email") or ""),
-            roles=[str(r) for r in roles],
-            permissions=[str(p) for p in permissions],
-            apps=[str(a) for a in apps],
-            org_id=str(payload.get(CLAIM_ORG_ID) or ""),
-        )
+        try:
+            return principal_from_claims(payload)
+        except ClaimMappingError as exc:
+            raise DevAuthError(str(exc)) from exc

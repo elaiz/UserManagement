@@ -6,14 +6,14 @@ from collections.abc import Sequence
 
 import jwt
 
-from user_admin_service.adapters.devauth.claims import (
+from user_admin_service.adapters.claim_keys import (
     AUDIENCE,
     CLAIM_APPS,
     CLAIM_ORG_ID,
     CLAIM_PERMISSIONS,
     CLAIM_ROLES,
-    DEFAULT_DEV_JWT_SECRET,
 )
+from user_admin_service.adapters.devauth.claims import DEFAULT_DEV_JWT_SECRET
 from user_admin_service.domain import PLATFORM_ADMIN
 
 ADMIN_SUB = "dev|admin"

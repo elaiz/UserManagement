@@ -4,9 +4,9 @@ These checks are manual. They are separate from `uv run pytest` and any later
 CI. Pytest does not prove Auth0 or Google login.
 
 Google proves identity only. Ordinary sign-in never grants administration.
-USM-10 copies trusted claims onto Auth0 tokens. Until later work validates
-Auth0 JWTs, a successful Google login still cannot call the admin API.
-`AUTH_MODE=auth0` continues to fail closed.
+USM-10 copies trusted claims onto Auth0 tokens. USM-19 validates Auth0 access
+tokens. A successful Google login still does not grant administration, and the
+SPA must not send a Google identity token to the admin API.
 
 Do not record emails, tokens, client secrets, Google secrets, or screenshots
 that show secrets.
@@ -43,8 +43,9 @@ Personas, using only permitted organizations:
    completed session. A `/callback?error=access_denied` visit must stay signed
    out.
 5. Sign-out: after a completed login, choose **Sign out**. Auth0 logout must
-   use `returnTo=http://localhost:5174`. Refresh `/` and open `/callback`;
-   Universal Login is required again.
+   use `returnTo=http://localhost:5174`. The signed-out root then routes to
+   `/login`. Refresh `/login` and open `/callback`; Universal Login is
+   required again.
 
 Negative checks:
 
@@ -102,7 +103,7 @@ Experience form and the application list were not reopened.
 | Cancellation | Pass | After SPA **Sign in**, Universal Login appeared. Aborting Auth0 login returned to `http://localhost:5174/` with **Sign in** and no session. Aborting **Continue with Google** from the Google identifier page returned to Auth0 login; the SPA still showed **Sign in**. |
 | Sign-out then revisit | Operator | Needs a completed Google login, then SPA **Sign out**, then `/` and `/callback`. Google consent was not completed in the follow-up run. |
 | Non-member not auto-enrolled | Operator | Confirm Membership On Authentication is off on **Cubicle Ninja**. Dashboard reopen was blocked by Auth0 login again in the follow-up run. |
-| Google identity is not administration | Pass (policy) | Claims contract and API still deny organization admin without `org_id` and deny platform privilege without `platform:admin` plus a server-side grant. API Auth0 mode remains fail-closed. Signed-in SPA state does not unlock admin actions. |
+| Google identity is not administration | Pass (policy) | Claims contract and API still deny organization admin without `org_id` and deny platform privilege without `platform:admin` plus a server-side grant. USM-19 JWT validation authenticates Auth0 tokens; it does not grant administration from Google sign-in. Signed-in SPA state does not unlock admin actions without admin claims. |
 | Dashboard reopen of saved Both / Prompt for Credentials | Indirect | Public authorize behavior matches Both + Prompt for Credentials. Follow-up Management API list/read returned 401 without a deployment token. The Auth0 dashboard redirected to login, so the USM client form was not reopened. |
 | One USM SPA only | Indirect | Known Client ID still serves the USM URLs. Application list was not readable without Management API access. Follow-up dashboard login was required. |
 
