@@ -67,9 +67,16 @@ exports.onExecutePostLogin = async (event, api) => {
     permissions = permissionsForGrants(roles, apps);
   }
 
-  if (isPlatformSession(event, elaiz)) {
-    permissions = uniquePreserve(permissions.concat(["platform:admin"]));
-  }
+if (isPlatformSession(event, elaiz)) {
+  permissions = uniquePreserve(
+    permissions.concat([
+      "platform:admin",
+      "admin:users",
+      "admin:roles",
+      "admin:apps",
+    ])
+  );
+}
 
   setContextClaims(api, { roles, permissions, apps, orgId: null });
 };
