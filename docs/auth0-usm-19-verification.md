@@ -35,8 +35,11 @@ Local Vite development follows `AUTH_MODE=dev` and shows fixture buttons:
    `GET /v1/admin/users`.
 2. Invite a viewer and confirm the new row appears.
 3. **Viewer** stays signed in and is refused the dashboard.
-4. **Platform admin** opens `/users` without selecting a customer organization
-   and lists users from `GET /v1/platform/users`.
+4. **Platform admin** opens `/users` without selecting a customer organization.
+   Since USM-22, the page prompts for an organization and lists nothing until
+   one is picked; it then lists users from
+   `GET /v1/platform/users?organization_id=` (see
+   [USM-22 verification](web-usm-22-verification.md)).
 5. **Sign out** clears the DevAuth session and returns to `/login`.
 6. Unsigned `/users` returns to `/login`. A bare `/callback` does not create a
    DevAuth session.

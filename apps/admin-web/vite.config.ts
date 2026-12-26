@@ -33,6 +33,7 @@ export default defineConfig(({ command, mode }) => {
       "VITE_API_BASE_URL must be set to the hosted production API origin.",
     )
   }
+  const apiBase = configuredApiBase || `http://127.0.0.1:${apiPort}`
   const authMode = spaAuthMode(mode, env)
   const exposeDevTokens = authMode === "dev"
 

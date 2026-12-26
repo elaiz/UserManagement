@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { Navigate } from "react-router-dom"
+import { useEffect, useState, type FormEvent } from "react"
+import { Link, Navigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
+import { OrgContextChip } from "@/components/OrgContextChip"
 import { useSession } from "@/auth/session-context"
-import { isOrganizationAdmin, isPlatformAdmin } from "@/auth/claims"
+import { useAdminContext } from "@/auth/use-admin-context"
+import { activeOrganizationId, userDetailPath } from "@/lib/admin-context"
 import {
   ApiError,
   inviteOrganizationUser,
@@ -12,98 +14,62 @@ import {
   type AdminUser,
 } from "@/api/client"
 
+type UsersResult = {
+  key: string
+  users: AdminUser[]
+  error: string | null
+}
+
+function describeError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    return `${err.status}: ${err.message}`
+  }
+  return err instanceof Error ? err.message : fallback
+}
+
 export function UsersPage() {
   const session = useSession()
-  const [users, setUsers] = useState<AdminUser[]>([])
-  const [completedFetchKey, setCompletedFetchKey] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const admin = useAdminContext()
+  const [result, setResult] = useState<UsersResult | null>(null)
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const [inviteError, setInviteError] = useState<string | null>(null)
   const [orgDraft, setOrgDraft] = useState("")
-  const [platformOrgFilter, setPlatformOrgFilter] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
   const [inviteOrg, setInviteOrg] = useState("")
 
-  const orgAdmin = isOrganizationAdmin(session.claims)
-  const platformAdmin = isPlatformAdmin(session.claims)
-  const contextLabel = platformAdmin
-    ? "Platform Super Administrator"
-    : session.claims.orgId
-      ? `Organization ${session.claims.orgId}`
-      : "No organization"
-
+  const { context } = admin
+  const platformAdmin = context.kind === "platform"
+  const validContext = context.kind === "organization" || platformAdmin
+  const activeOrg = activeOrganizationId(context)
   const getAccessToken = session.getAccessToken
-  const fetchKey = `${platformAdmin ? "p" : orgAdmin ? "o" : "n"}:${platformOrgFilter}`
-  const loading = completedFetchKey !== fetchKey
-
-  const fetchUsers = useCallback(async () => {
-    const token = await getAccessToken()
-    if (platformAdmin) {
-      return listPlatformUsers(token, platformOrgFilter || undefined)
-    }
-    if (orgAdmin) {
-      return listOrganizationUsers(token)
-    }
-    return []
-  }, [getAccessToken, orgAdmin, platformAdmin, platformOrgFilter])
-
-  const loadUsers = useCallback(async () => {
-    setCompletedFetchKey(null)
-    setError(null)
-    try {
-      setUsers(await fetchUsers())
-    } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? `${err.status}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Could not load users"
-      setError(message)
-      setUsers([])
-    } finally {
-      setCompletedFetchKey(fetchKey)
-    }
-  }, [fetchKey, fetchUsers])
+  const fetchKey = activeOrg ? `${admin.contextKey}#${reloadNonce}` : ""
+  const loading = Boolean(fetchKey) && result?.key !== fetchKey
+  const current = result && result.key === fetchKey ? result : null
+  const users = current?.users ?? []
 
   useEffect(() => {
-    if (session.isLoading || !session.isAuthenticated || !session.canAdmin) {
+    if (!fetchKey || !activeOrg) {
       return
     }
     let cancelled = false
-    void fetchUsers()
+    void getAccessToken()
+      .then((token) =>
+        platformAdmin ? listPlatformUsers(token, activeOrg) : listOrganizationUsers(token),
+      )
       .then((next) => {
         if (!cancelled) {
-          setUsers(next)
-          setError(null)
+          setResult({ key: fetchKey, users: next, error: null })
         }
       })
       .catch((err: unknown) => {
-        if (cancelled) {
-          return
-        }
-        const message =
-          err instanceof ApiError
-            ? `${err.status}: ${err.message}`
-            : err instanceof Error
-              ? err.message
-              : "Could not load users"
-        setError(message)
-        setUsers([])
-      })
-      .finally(() => {
         if (!cancelled) {
-          setCompletedFetchKey(fetchKey)
+          setResult({ key: fetchKey, users: [], error: describeError(err, "Could not load users") })
         }
       })
     return () => {
       cancelled = true
     }
-  }, [
-    fetchKey,
-    fetchUsers,
-    session.canAdmin,
-    session.isAuthenticated,
-    session.isLoading,
-  ])
+  }, [activeOrg, fetchKey, getAccessToken, platformAdmin])
 
   if (session.isLoading) {
     return (
@@ -123,7 +89,7 @@ export function UsersPage() {
 
   const onInvite = async (event: FormEvent) => {
     event.preventDefault()
-    setError(null)
+    setInviteError(null)
     try {
       const token = await getAccessToken()
       if (platformAdmin) {
@@ -133,36 +99,32 @@ export function UsersPage() {
           roles: ["viewer"],
           apps: ["usm"],
         })
-      } else {
+      } else if (context.kind === "organization") {
         await inviteOrganizationUser(token, {
           email: inviteEmail,
-          organization_id: session.claims.orgId,
+          organization_id: context.organizationId,
           roles: ["viewer"],
           apps: ["usm"],
         })
+      } else {
+        return
       }
       setInviteEmail("")
-      await loadUsers()
+      setReloadNonce((value) => value + 1)
     } catch (err) {
-      const message =
-        err instanceof ApiError
-          ? `${err.status}: ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : "Invite failed"
-      setError(message)
+      setInviteError(describeError(err, "Invite failed"))
     }
   }
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 bg-background px-6 py-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-bold tracking-tight">UserManagement</h1>
           <p className="text-sm text-muted-foreground">
             {session.email || session.claims.sub || "Signed in"}
           </p>
-          <p className="text-sm text-muted-foreground">{contextLabel}</p>
+          <OrgContextChip context={context} onSelectOrg={admin.setOrg} />
         </div>
         <Button type="button" variant="outline" onClick={() => session.signOut()}>
           Sign out
@@ -176,7 +138,7 @@ export function UsersPage() {
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              setUsers([])
+              setResult(null)
               session.switchContext(orgDraft)
             }}
           >
@@ -194,7 +156,7 @@ export function UsersPage() {
               type="button"
               variant="secondary"
               onClick={() => {
-                setUsers([])
+                setResult(null)
                 session.switchContext()
               }}
             >
@@ -208,32 +170,10 @@ export function UsersPage() {
           </p>
         )}
         {platformAdmin ? (
-          <form
-            className="mt-3 flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              setPlatformOrgFilter(orgDraft.trim())
-              setUsers([])
-            }}
-          >
-            <p className="w-full text-sm text-muted-foreground">
-              Platform lists can filter by organization without changing the
-              Super Administrator token.
-            </p>
-            <Button type="submit" variant="outline">
-              Filter users by organization id
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setPlatformOrgFilter("")
-                setUsers([])
-              }}
-            >
-              Show all users
-            </Button>
-          </form>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Platform lists show one organization at a time. Choose the active
+            organization above; the Super Administrator token is unchanged.
+          </p>
         ) : null}
       </section>
 
@@ -257,27 +197,43 @@ export function UsersPage() {
                 className="h-9 rounded-md border bg-background px-3"
                 value={inviteOrg}
                 onChange={(event) => setInviteOrg(event.target.value)}
-                placeholder="org_local"
+                placeholder={activeOrg || "org_local"}
               />
             </label>
           ) : null}
-          <Button type="submit">Invite viewer</Button>
+          <Button type="submit" disabled={!validContext}>
+            Invite viewer
+          </Button>
         </form>
+        {inviteError ? <p className="mt-2 text-sm text-destructive">{inviteError}</p> : null}
       </section>
 
       <section className="rounded-md border p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Users</h2>
-          <Button type="button" variant="outline" size="sm" onClick={() => void loadUsers()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!activeOrg}
+            onClick={() => setReloadNonce((value) => value + 1)}
+          >
             Refresh
           </Button>
         </div>
-        {loading ? <p className="text-sm">Loading users…</p> : null}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        {!loading && !error && users.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No users in this context.</p>
+        {!activeOrg ? (
+          <p className="text-sm text-muted-foreground">
+            {platformAdmin
+              ? "Select an organization to list its members."
+              : "No active organization. Users are not listed."}
+          </p>
         ) : null}
-        {users.length > 0 ? (
+        {loading ? <p className="text-sm">Loading users…</p> : null}
+        {current?.error ? <p className="text-sm text-destructive">{current.error}</p> : null}
+        {current && !current.error && users.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No users in this organization.</p>
+        ) : null}
+        {activeOrg && users.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
@@ -286,7 +242,10 @@ export function UsersPage() {
                   <th className="py-2 pr-3 font-medium">Organization</th>
                   <th className="py-2 pr-3 font-medium">Roles</th>
                   <th className="py-2 pr-3 font-medium">Apps</th>
-                  <th className="py-2 font-medium">Status</th>
+                  <th className="py-2 pr-3 font-medium">Status</th>
+                  <th className="py-2 font-medium">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -296,7 +255,12 @@ export function UsersPage() {
                     <td className="py-2 pr-3">{user.organization_id ?? "independent"}</td>
                     <td className="py-2 pr-3">{user.roles.join(", ") || "—"}</td>
                     <td className="py-2 pr-3">{user.apps.join(", ") || "—"}</td>
-                    <td className="py-2">{user.status}</td>
+                    <td className="py-2 pr-3">{user.status}</td>
+                    <td className="py-2">
+                      <Button asChild variant="outline" size="sm">
+                        <Link to={userDetailPath(user.id, activeOrg)}>Open</Link>
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

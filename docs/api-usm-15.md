@@ -51,4 +51,4 @@ Live Auth0 Management API wiring remains USM-12+. When it lands, role writes mus
 
 ## Out of scope
 
-Custom roles are not supported; the role set stays `viewer`, `editor`, `admin`. The website role dropdown is USM-22. The SPA is unchanged.
+Custom roles are not supported; the role set stays `viewer`, `editor`, `admin`. The website role dropdown shipped in USM-22; see [USM-22 verification](web-usm-22-verification.md).
