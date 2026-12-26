@@ -90,6 +90,7 @@ Copy-Item .env.example .env
 | `AUTH0_PLATFORM_SUBJECT` | Optional local Auth0 `sub` that receives an in-memory platform grant |
 | `CORS_ORIGINS` | Comma-separated SPA origins allowed to call the API |
 | `VITE_AUTH_MODE` | SPA override. Unset in production. `dev` enables local fixtures |
+| `VITE_API_BASE_URL` | Hosted API origin for the SPA. Required for production builds |
 | `DEV_JWT_SECRET` | HS256 secret for DevAuth JWTs (local only; never shipped to the SPA) |
 | `DEV_ADMIN_TOKEN` | Documented admin bearer JWT |
 | `DEV_VIEWER_TOKEN` | Documented viewer bearer JWT |
@@ -127,7 +128,9 @@ changing those values. Do not put a client secret in the SPA.
 
 Local Vite development follows `AUTH_MODE=dev` and shows DevAuth fixture
 buttons. Production builds default to Auth0 when `VITE_AUTH_MODE` is unset.
-`/login`, `/users`, and `/callback` use SPA history fallback.
+Production builds also require `VITE_API_BASE_URL` so the SPA does not call
+each visitor's localhost. `/login`, `/users`, and `/callback` use SPA history
+fallback.
 
 The users dashboard calls the API from the browser, so the API enables CORS for
 `http://localhost:5174`. Organization admins use `/v1/admin/users`. Platform

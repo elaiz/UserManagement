@@ -16,14 +16,20 @@ function spaAuthMode(mode: string, env: Record<string, string>): string {
 }
 
 // Port 5173 is reserved for MUL, so admin-web uses 5174.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const repoRoot = path.resolve(import.meta.dirname, "../..")
   // Load public SPA settings from the ignored repo-root .env.
   // Never expose DEV_JWT_SECRET, client secrets, or Google secrets.
   const env = loadEnv(mode, repoRoot, "")
   const apiPort = (env.API_PORT ?? "8100").trim() || "8100"
-  const apiBase =
-    (env.VITE_API_BASE_URL ?? "").trim() || `http://127.0.0.1:${apiPort}`
+  const configuredApiBase = (env.VITE_API_BASE_URL ?? "").trim()
+  // Production must not bake a visitor-localhost API URL into the bundle.
+  if (command === "build" && !configuredApiBase) {
+    throw new Error(
+      "VITE_API_BASE_URL is required for production builds. Set it to the hosted API origin.",
+    )
+  }
+  const apiBase = configuredApiBase || `http://127.0.0.1:${apiPort}`
   const authMode = spaAuthMode(mode, env)
   const exposeDevTokens = authMode === "dev"
 

@@ -47,7 +47,7 @@ Local Vite development follows `AUTH_MODE=dev` and shows fixture buttons:
 
 Set `VITE_AUTH_MODE=auth0` and restart Vite when the ignored `.env` still has
 `AUTH_MODE=dev`. Production builds default to Auth0 when `VITE_AUTH_MODE` is
-unset.
+unset. Set `VITE_API_BASE_URL` to the hosted API origin before `npm run build`.
 
 1. `/login` shows **Sign in**.
 2. **Sign in** starts Authorization Code + PKCE with audience
@@ -93,7 +93,7 @@ Auth0 access-token ping remain operator steps.
 
 | Check | Result | Notes |
 |---|---|---|
-| Existing pytest | Pass | `uv run pytest` in `services/user-admin-service`: 50 passed. |
+| Existing pytest | Pass | `uv run pytest` in `services/user-admin-service`: 59 passed. |
 | DevAuth admin ping / session / users | Pass | Admin ping, session, and list returned 200. Viewer list returned 403. Platform list returned 200. |
 | Auth0 mode rejects DevAuth HS256 | Pass | With tenant domain configured, DevAuth token ping returned 401 `Invalid Auth0 token`. |
 | Blank `AUTH0_DOMAIN` fail-closes | Pass | Auth0 mode ping returned 401. |

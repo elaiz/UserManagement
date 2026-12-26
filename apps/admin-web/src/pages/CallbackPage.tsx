@@ -52,14 +52,6 @@ export function CallbackPage() {
     )
   }
 
-  if (session.isLoading || (hasAuthCode && !session.isAuthenticated)) {
-    return (
-      <Shell>
-        <p className="text-sm">Completing sign-in…</p>
-      </Shell>
-    )
-  }
-
   if (session.error) {
     return (
       <Shell>
@@ -69,6 +61,14 @@ export function CallbackPage() {
         <Button type="button" onClick={() => session.signIn()}>
           Sign in
         </Button>
+      </Shell>
+    )
+  }
+
+  if (session.isLoading || (hasAuthCode && !session.isAuthenticated)) {
+    return (
+      <Shell>
+        <p className="text-sm">Completing sign-in…</p>
       </Shell>
     )
   }

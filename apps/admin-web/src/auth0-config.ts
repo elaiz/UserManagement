@@ -27,7 +27,13 @@ export function isDevAuthSpa(): boolean {
 
 export function apiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL ?? "").trim()
-  return configured.replace(/\/$/, "") || "http://127.0.0.1:8100"
+  if (configured) {
+    return configured.replace(/\/$/, "")
+  }
+  if (import.meta.env.DEV) {
+    return "http://127.0.0.1:8100"
+  }
+  throw new Error("VITE_API_BASE_URL is required in production")
 }
 
 export function spaOrigin(): string {
