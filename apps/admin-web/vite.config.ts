@@ -23,13 +23,16 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, repoRoot, "")
   const apiPort = (env.API_PORT ?? "8100").trim() || "8100"
   const configuredApiBase = (env.VITE_API_BASE_URL ?? "").trim()
+  const configuredApiHost = configuredApiBase ? new URL(configuredApiBase).hostname : ""
   // Production must not bake a visitor-localhost API URL into the bundle.
-  if (command === "build" && !configuredApiBase) {
+  if (
+    command === "build" &&
+    (!configuredApiBase || configuredApiHost === "localhost" || configuredApiHost === "127.0.0.1" || configuredApiHost === "::1")
+  ) {
     throw new Error(
-      "VITE_API_BASE_URL is required for production builds. Set it to the hosted API origin.",
+      "VITE_API_BASE_URL must be set to the hosted production API origin.",
     )
   }
-  const apiBase = configuredApiBase || `http://127.0.0.1:${apiPort}`
   const authMode = spaAuthMode(mode, env)
   const exposeDevTokens = authMode === "dev"
 
