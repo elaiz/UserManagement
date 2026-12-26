@@ -24,6 +24,8 @@ from user_admin_service.domain import (
     PLATFORM_ADMIN,
     AppId,
     Role,
+    UserId,
+    UserStatus,
     effective_apps,
     permissions_for_grants,
 )
@@ -130,12 +132,17 @@ def require_platform_operation(
     permission: str | None = None,
     action: str = "platform_operation",
 ) -> Callable[..., PlatformAccess]:
-    """Dual check: platform:admin claim plus a server-side assignment."""
+    """Dual check: platform:admin claim plus a server-side assignment.
+
+    A directory identity that is account-disabled is rejected even when the
+    token and grant are otherwise valid.
+    """
 
     def _check(
         request: Request,
         principal: Principal = Depends(get_current_principal),
         platform: PlatformPrivilegePort = Depends(get_platform_privileges),
+        directory: UserDirectoryPort = Depends(get_directory),
     ) -> PlatformAccess:
         target = _path_user_id(request)
         # Body/query organization_id is not yet available in the guard.
@@ -157,6 +164,9 @@ def require_platform_operation(
             _deny("Missing permission: platform:admin")
         if not platform.is_granted(principal.sub):
             _deny("Platform privilege is not assigned")
+        identity = directory.get_identity(UserId(principal.sub))
+        if identity is not None and identity.account_status is UserStatus.DISABLED:
+            _deny("Account is disabled")
         if permission and permission not in principal.permissions:
             _deny(f"Missing permission: {permission}")
         return PlatformAccess(principal=principal)

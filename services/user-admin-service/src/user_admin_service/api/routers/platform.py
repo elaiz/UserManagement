@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from user_admin_service.api.access import PlatformAccess, require_platform_operation
 from user_admin_service.api.audit import record_audit
@@ -16,6 +16,8 @@ from user_admin_service.api.schemas import (
     PlatformAssignRolesRequest,
     PlatformInviteUserRequest,
     PlatformMembershipStatusRequest,
+    ScopedDisableRequest,
+    coerce_disable_scope,
     coerce_membership_action,
     coerce_roles,
     user_to_dict,
@@ -23,6 +25,8 @@ from user_admin_service.api.schemas import (
 from user_admin_service.application import (
     assign_apps_in_organization,
     assign_roles_in_organization,
+    disable_in_scope,
+    enable_in_scope,
     invite_user,
     list_independent_users,
     list_users,
@@ -341,3 +345,141 @@ def patch_status(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+_DISABLE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    204: {"description": "Membership or account disabled or enabled"},
+    404: {
+        "description": "Unknown identity or membership",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    422: {
+        "description": "Missing or invalid scope, membership without organization_id, or account with organization_id",
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+
+def _apply_platform_scoped_access_change(
+    *,
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: PlatformAccess,
+    directory: UserDirectoryPort,
+    disabling: bool,
+) -> Response:
+    scope, organization_id = coerce_disable_scope(
+        body.scope, body.organization_id
+    )
+    if disabling:
+        audit_action = (
+            "suspend_membership" if scope == "membership" else "disable_account"
+        )
+    else:
+        audit_action = (
+            "restore_membership" if scope == "membership" else "enable_account"
+        )
+    try:
+        if disabling:
+            disable_in_scope(
+                directory,
+                UserId(user_id),
+                scope,
+                organization_id,
+                allow_last_admin=True,
+            )
+        else:
+            enable_in_scope(
+                directory, UserId(user_id), scope, organization_id
+            )
+    except KeyError as exc:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="platform",
+            organization_id=organization_id,
+            action=audit_action,
+            outcome="not_found",
+        )
+        raise NotFoundError(exc.args[0] if exc.args else "Unknown user") from exc
+    except ValueError as exc:
+        raise ValidationError("Invalid request") from exc
+    record_audit(
+        actor=access.principal.sub,
+        target=user_id,
+        scope="platform",
+        organization_id=organization_id,
+        action=audit_action,
+        outcome="allowed",
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{user_id}/disable",
+    status_code=204,
+    response_class=Response,
+    responses=_DISABLE_RESPONSES,
+    summary="Disable a membership or the whole account",
+    description=(
+        'scope "membership" suspends one organization membership and requires '
+        'organization_id. scope "account" blocks the identity across every '
+        "projection and must omit organization_id."
+    ),
+)
+def disable_user(
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:users", "disable_user")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> Response:
+    return _apply_platform_scoped_access_change(
+        user_id=user_id,
+        body=body,
+        access=access,
+        directory=directory,
+        disabling=True,
+    )
+
+
+@router.post(
+    "/{user_id}/enable",
+    status_code=204,
+    response_class=Response,
+    responses=_DISABLE_RESPONSES,
+    summary="Enable a membership or the whole account",
+    description=(
+        'scope "membership" restores one organization membership. '
+        'scope "account" unblocks the identity without restoring previously '
+        "suspended memberships."
+    ),
+)
+def enable_user(
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:users", "enable_user")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> Response:
+    return _apply_platform_scoped_access_change(
+        user_id=user_id,
+        body=body,
+        access=access,
+        directory=directory,
+        disabling=False,
+    )

@@ -54,7 +54,7 @@ The app ceiling also applies to platform assignments into an organization. Perso
 
 ## Membership suspend and restore
 
-Suspend is membership-scoped. It sets that membership to `disabled` and leaves the identity account, personal access, and other memberships unchanged. Identity-wide `set_blocked` is not exposed on these HTTP routes.
+Suspend is membership-scoped. It sets that membership to `disabled` and leaves the identity account, personal access, and other memberships unchanged. These PATCH routes still do not call identity-wide `set_blocked`. USM-13 exposes account blocking on `POST /v1/platform/users/{user_id}/disable` with `scope=account`. See [API changes for USM-13](api-usm-13.md).
 
 | Method | Path | Body |
 |--------|------|------|

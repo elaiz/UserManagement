@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from user_admin_service.api.access import (
     OrganizationAccess,
@@ -19,6 +19,8 @@ from user_admin_service.api.schemas import (
     AssignRolesRequest,
     InviteUserRequest,
     MembershipStatusRequest,
+    ScopedDisableRequest,
+    coerce_disable_scope,
     coerce_membership_action,
     coerce_roles,
     user_to_dict,
@@ -26,6 +28,8 @@ from user_admin_service.api.schemas import (
 from user_admin_service.application import (
     assign_apps_in_organization,
     assign_roles_in_organization,
+    disable_in_scope,
+    enable_in_scope,
     invite_user,
     list_users_in_organization,
     reject_org_admin_demotion,
@@ -383,3 +387,167 @@ def patch_status(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+_DISABLE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    204: {"description": "Membership disabled or enabled"},
+    404: {
+        "description": "Unknown membership in this organization",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    409: {
+        "description": "Last active administrator cannot be suspended",
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "conflict",
+                    "message": "Cannot suspend the last active organization administrator",
+                }
+            }
+        },
+    },
+    422: {
+        "description": "Missing or invalid scope, or membership scope without organization_id",
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+
+def _apply_org_scoped_access_change(
+    *,
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: OrganizationAccess,
+    directory: UserDirectoryPort,
+    disabling: bool,
+) -> Response:
+    scope, organization_id = coerce_disable_scope(
+        body.scope, body.organization_id
+    )
+    action = "disable_user" if disabling else "enable_user"
+    if scope == "account":
+        _deny_org(access, action, user_id)
+        raise ForbiddenError(
+            "Organization administrators cannot disable or enable an account"
+        )
+    if organization_id != access.organization_id:
+        _deny_org(access, action, user_id)
+        raise ForbiddenError(
+            "Organization does not match the authenticated principal"
+        )
+    audit_action = "suspend_membership" if disabling else "restore_membership"
+    try:
+        if disabling:
+            disable_in_scope(
+                directory,
+                UserId(user_id),
+                "membership",
+                access.organization_id,
+                allow_last_admin=False,
+            )
+        else:
+            enable_in_scope(
+                directory,
+                UserId(user_id),
+                "membership",
+                access.organization_id,
+            )
+    except DirectoryConflictError as exc:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="organization",
+            organization_id=access.organization_id,
+            action="suspend_membership",
+            outcome="conflict",
+        )
+        raise ConflictError(str(exc)) from exc
+    except KeyError as exc:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="organization",
+            organization_id=access.organization_id,
+            action=audit_action,
+            outcome="not_found",
+        )
+        raise NotFoundError(exc.args[0] if exc.args else "Unknown user") from exc
+    record_audit(
+        actor=access.principal.sub,
+        target=user_id,
+        scope="organization",
+        organization_id=access.organization_id,
+        action=audit_action,
+        outcome="allowed",
+    )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{user_id}/disable",
+    status_code=204,
+    response_class=Response,
+    responses=_DISABLE_RESPONSES,
+    summary="Disable a membership in this organization",
+    description=(
+        "Suspends the membership in the caller's organization. "
+        'Requires scope "membership" and a matching organization_id. '
+        "Does not block the identity account."
+    ),
+)
+def disable_user(
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:users", "disable_user")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> Response:
+    return _apply_org_scoped_access_change(
+        user_id=user_id,
+        body=body,
+        access=access,
+        directory=directory,
+        disabling=True,
+    )
+
+
+@router.post(
+    "/{user_id}/enable",
+    status_code=204,
+    response_class=Response,
+    responses=_DISABLE_RESPONSES,
+    summary="Enable a membership in this organization",
+    description=(
+        "Restores the membership in the caller's organization. "
+        "A platform account block stays in place; the projection remains disabled. "
+        'Requires scope "membership" and a matching organization_id.'
+    ),
+)
+def enable_user(
+    user_id: str,
+    body: ScopedDisableRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:users", "enable_user")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> Response:
+    return _apply_org_scoped_access_change(
+        user_id=user_id,
+        body=body,
+        access=access,
+        directory=directory,
+        disabling=False,
+    )

@@ -125,7 +125,56 @@ def set_user_blocked(
     user_id: UserId,
     blocked: bool,
 ) -> User:
+    if directory.get_identity(user_id) is None:
+        raise KeyError(f"Unknown user: {user_id}")
     return directory.set_blocked(user_id, blocked)
+
+
+def disable_in_scope(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    scope: str,
+    organization_id: str | None,
+    *,
+    allow_last_admin: bool = True,
+) -> User:
+    """Disable one membership or block the whole identity.
+
+    Membership disable never calls ``set_blocked``. Account disable overlays
+    ``account_status`` without rewriting memberships.
+    """
+    if scope == "membership":
+        if not organization_id:
+            raise ValueError("organization_id is required for membership scope")
+        return suspend_membership(
+            directory,
+            user_id,
+            organization_id,
+            allow_last_admin=allow_last_admin,
+        )
+    if scope == "account":
+        return set_user_blocked(directory, user_id, True)
+    raise ValueError(f"Invalid disable scope: {scope}")
+
+
+def enable_in_scope(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    scope: str,
+    organization_id: str | None,
+) -> User:
+    """Restore one membership or unblock the whole identity.
+
+    Account enable does not restore previously suspended memberships.
+    Membership enable cannot undo a platform account block.
+    """
+    if scope == "membership":
+        if not organization_id:
+            raise ValueError("organization_id is required for membership scope")
+        return restore_membership(directory, user_id, organization_id)
+    if scope == "account":
+        return set_user_blocked(directory, user_id, False)
+    raise ValueError(f"Invalid disable scope: {scope}")
 
 
 def require_apps_allowed(
@@ -378,6 +427,8 @@ __all__ = [
     "count_active_administrators",
     "create_organization",
     "designate_organization_admin",
+    "disable_in_scope",
+    "enable_in_scope",
     "get_organization",
     "get_user",
     "get_user_in_organization",
