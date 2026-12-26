@@ -25,12 +25,14 @@ The post-login Action writes these four custom claims on the **access token** an
 
 ## App identifiers
 
-| Id | Product | Client type |
-|----|---------|-------------|
-| `usm` | UserManagement admin website | Auth0 SPA |
-| `mul` | MultiProcessor2 Windows desktop host | Auth0 Native |
+| Id | Display label | Product | Client type |
+|----|---------------|---------|-------------|
+| `usm` | UserManagement | UserManagement admin website | Auth0 SPA |
+| `mul` | MultiProcessor | MultiProcessor2 Windows desktop host | Auth0 Native |
 
-Future products add a new short id in this table. Do not reuse `usm` or `mul`.
+`usm` and `mul` are the only values the admin app-grant APIs accept; any other value (including different casing such as `MUL`) returns 422. See [API changes for USM-16](api-usm-16.md).
+
+Future products add a new short id in this table. Do not reuse `usm` or `mul`. **A new app id must be registered in this table before the API allow-list (`AppId` in `domain/types.py`) is extended.** MUL and the post-login Action read the same ids.
 
 ## Roles and permissions
 
@@ -86,6 +88,7 @@ Rules:
 - Personal and platform sessions read **only** `elaiz.personal` for roles and apps.
 - `platform_granted: true` is the Auth0-side copy of the separately provisioned platform assignment. On a no-organization login the Action copies `platform:admin` when this flag is true **or** the tenant Super Administrator role is present. The API still requires its own server-side grant (`PlatformPrivilegePort.is_granted`) in addition to the token claim.
 - Never copy leftover flat `app_metadata.roles` or `app_metadata.apps` onto a token.
+- Role writes go through `replace_scoped_roles` (USM-15) and app writes go through `replace_scoped_apps` (USM-16) in `adapters/auth0/app_metadata.py`. Each replaces one scope's list and never writes the flat fields.
 
 ### Migration from flat `app_metadata.roles` / `apps`
 

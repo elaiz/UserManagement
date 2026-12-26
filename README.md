@@ -29,6 +29,7 @@ USM-29 documents optional `org_id`, memberships, and `platform:admin`; see also 
 USM-32 adds platform organization lifecycle, administrator delegation, membership suspend/restore, and recovery when an organization has no active administrator. See [API changes for USM-32](docs/api-usm-32.md).
 USM-13 adds POST disable and enable for one membership or a whole account. See [API changes for USM-13](docs/api-usm-13.md).
 USM-15 adds PUT role replacement for viewer, editor, or admin in one explicit scope; PATCH roles is now a deprecated alias. See [API changes for USM-15](docs/api-usm-15.md).
+USM-16 adds PUT app-grant replacement for `usm`/`mul` in one explicit scope; PATCH apps is now a deprecated alias. See [API changes for USM-16](docs/api-usm-16.md).
 The Auth0 post-login Action source is [docs/auth0-post-login-action.js](docs/auth0-post-login-action.js).
 USM-10 copies context-specific claims for personal, organization, and platform
 sessions. Manual token checks are in
@@ -142,7 +143,7 @@ The users dashboard calls the API from the browser, so the API enables CORS for
 admins use `/v1/platform/users` and `/v1/platform/organizations`, and can enter
 the dashboard without selecting a customer organization. Switching Auth0
 organization context reauthorizes; it does not reuse a cached access token.
-USM-32, USM-13, and USM-15 are API-only; the SPA is unchanged.
+USM-32, USM-13, USM-15, and USM-16 are API-only; the SPA is unchanged.
 
 
 ## Repo layout

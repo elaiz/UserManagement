@@ -46,7 +46,7 @@ Organization admins may invite, list, suspend, restore, and assign viewer or edi
 - create, rename, deactivate, or list organizations
 - promote a member to `admin` or invite with role `admin`
 - demote an administrator or strip role `admin` via `PATCH /v1/admin/users/{user_id}/roles` (403). Only `DELETE /v1/platform/organizations/{organization_id}/administrators/{user_id}` can revoke administrator authority
-- remove `usm` from a current administrator via `PATCH /v1/admin/users/{user_id}/apps` (403). That would disable the administrator, including the last usable admin, without the platform revocation flow
+- remove `usm` from a current administrator via `PUT /v1/admin/users/{user_id}/apps` or its deprecated `PATCH` alias (403; see [API changes for USM-16](api-usm-16.md)). That would disable the administrator, including the last usable admin, without the platform revocation flow
 - grant apps outside the organization catalog
 - grant `platform:admin` (already rejected by USM-29)
 

@@ -41,6 +41,8 @@ class Role(StrEnum):
     ADMIN = "admin"
 
 
+# Allow-list for app grants. Register a new id in docs/auth0-claims.md (App
+# identifiers) before adding it here; MUL and the post-login Action share this list.
 class AppId(StrEnum):
     USM = "usm"
     MUL = "mul"

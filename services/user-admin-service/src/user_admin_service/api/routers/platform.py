@@ -17,6 +17,7 @@ from user_admin_service.api.schemas import (
     PlatformInviteUserRequest,
     PlatformMembershipStatusRequest,
     ScopedDisableRequest,
+    coerce_assignable_apps,
     coerce_assignable_roles,
     coerce_disable_scope,
     coerce_membership_action,
@@ -294,25 +295,68 @@ def patch_roles(
     return _assign_platform_roles(user_id, body, access, directory)
 
 
-@router.patch(
-    "/{user_id}/apps",
-    responses=_AUTH_RESPONSES,
-    summary="Assign apps in an explicit organization or personal scope",
+_APP_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    403: {
+        "description": (
+            "Missing platform privilege or admin:apps, or apps beyond the "
+            "organization allowed apps"
+        ),
+        "content": {
+            "application/json": {
+                "example": {"error": "forbidden", "message": "Forbidden"}
+            }
+        },
+    },
+    404: {
+        "description": "Unknown identity or no membership in the selected scope",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    422: {
+        "description": (
+            "Missing organization_id key, missing apps list, or an app other "
+            "than usm, mul"
+        ),
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+_APP_DESCRIPTION = (
+    "Replaces the apps in one explicit scope. organization_id is required: a "
+    "string selects that organization membership and null selects personal "
+    "access. Only usm and mul (MultiProcessor) are valid. An empty list clears "
+    "the selected scope only. The organization allowed apps limit applies to "
+    "organization scope; personal grants are outside it. Platform callers may "
+    "target inactive organizations and suspended members. Roles, status, and "
+    "other memberships are unchanged. An app grant never confers administrator "
+    "authority."
 )
-def patch_apps(
+
+
+def _assign_platform_apps(
     user_id: str,
     body: PlatformAssignAppsRequest,
-    access: PlatformAccess = Depends(
-        require_platform_operation("admin:apps", "assign_apps")
-    ),
-    directory: UserDirectoryPort = Depends(get_directory),
-    organizations: OrganizationPort = Depends(get_organizations),
+    access: PlatformAccess,
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
 ) -> dict[str, Any]:
     try:
+        apps = coerce_assignable_apps(body.apps)
         user = assign_apps_in_organization(
             directory,
             UserId(user_id),
-            body.apps,
+            apps,
             body.organization_id,
             organizations,
         )
@@ -347,6 +391,43 @@ def patch_apps(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+@router.put(
+    "/{user_id}/apps",
+    responses=_APP_RESPONSES,
+    summary="Replace app grants in an explicit organization or personal scope",
+    description=_APP_DESCRIPTION,
+)
+def put_apps(
+    user_id: str,
+    body: PlatformAssignAppsRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:apps", "assign_apps")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+    organizations: OrganizationPort = Depends(get_organizations),
+) -> dict[str, Any]:
+    return _assign_platform_apps(user_id, body, access, directory, organizations)
+
+
+@router.patch(
+    "/{user_id}/apps",
+    responses=_APP_RESPONSES,
+    summary="Assign apps in an explicit scope (deprecated; use PUT)",
+    description=_APP_DESCRIPTION,
+    deprecated=True,
+)
+def patch_apps(
+    user_id: str,
+    body: PlatformAssignAppsRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:apps", "assign_apps")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+    organizations: OrganizationPort = Depends(get_organizations),
+) -> dict[str, Any]:
+    return _assign_platform_apps(user_id, body, access, directory, organizations)
 
 
 @router.patch(

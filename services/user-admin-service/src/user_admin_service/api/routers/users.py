@@ -20,6 +20,7 @@ from user_admin_service.api.schemas import (
     InviteUserRequest,
     MembershipStatusRequest,
     ScopedDisableRequest,
+    coerce_assignable_apps,
     coerce_assignable_roles,
     coerce_disable_scope,
     coerce_membership_action,
@@ -34,6 +35,7 @@ from user_admin_service.application import (
     invite_user,
     list_users_in_organization,
     reject_org_admin_demotion,
+    reject_org_admin_inactive_target,
     reject_org_admin_last_admin_demotion,
     reject_org_admin_promotion,
     reject_org_admin_usm_removal_from_admin,
@@ -321,29 +323,78 @@ def patch_roles(
     return _assign_org_roles(user_id, body, access, directory)
 
 
-@router.patch(
-    "/{user_id}/apps",
-    responses=_AUTH_RESPONSES,
-    summary="Assign apps to a user",
+_APP_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    403: {
+        "description": (
+            "Missing admin:apps, organization_id that is not the token org_id, "
+            "a suspended or blocked target, removing usm from an administrator, "
+            "or apps beyond the organization allowed apps"
+        ),
+        "content": {
+            "application/json": {
+                "example": {"error": "forbidden", "message": "Forbidden"}
+            }
+        },
+    },
+    404: {
+        "description": "Unknown membership in this organization",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    422: {
+        "description": "Missing apps list or an app other than usm, mul",
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+_APP_DESCRIPTION = (
+    "Replaces the apps of the target's membership in the token org_id. "
+    "The scope is always the token org_id; a body organization_id, when present, "
+    "must match it. Only usm and mul (MultiProcessor) are valid. An empty list "
+    "clears this membership's grants only. Requested apps must be within the "
+    "organization allowed apps, and only active or invited members can be "
+    "changed. Roles, status, other memberships, and personal access are "
+    "unchanged. An app grant never confers administrator authority."
 )
-def patch_apps(
+
+
+def _assign_org_apps(
     user_id: str,
     body: AssignAppsRequest,
-    access: OrganizationAccess = Depends(
-        require_organization_operation("admin:apps", "assign_apps")
-    ),
-    directory: UserDirectoryPort = Depends(get_directory),
-    organizations: OrganizationPort = Depends(get_organizations),
+    access: OrganizationAccess,
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
 ) -> dict[str, Any]:
+    if (
+        "organization_id" in body.model_fields_set
+        and body.organization_id != access.organization_id
+    ):
+        _deny_org(access, "assign_apps", user_id)
+        raise ForbiddenError(
+            "Organization does not match the authenticated principal"
+        )
     try:
+        apps = coerce_assignable_apps(body.apps)
         current = directory.get_membership(UserId(user_id), access.organization_id)
         if current is None:
             raise KeyError(f"Unknown user: {user_id}")
-        reject_org_admin_usm_removal_from_admin(current.roles, body.apps)
+        reject_org_admin_inactive_target(current)
+        reject_org_admin_usm_removal_from_admin(current.roles, apps)
         user = assign_apps_in_organization(
             directory,
             UserId(user_id),
-            body.apps,
+            apps,
             access.organization_id,
             organizations,
         )
@@ -374,6 +425,43 @@ def patch_apps(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+@router.put(
+    "/{user_id}/apps",
+    responses=_APP_RESPONSES,
+    summary="Replace app grants in this organization membership",
+    description=_APP_DESCRIPTION,
+)
+def put_apps(
+    user_id: str,
+    body: AssignAppsRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:apps", "assign_apps")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+    organizations: OrganizationPort = Depends(get_organizations),
+) -> dict[str, Any]:
+    return _assign_org_apps(user_id, body, access, directory, organizations)
+
+
+@router.patch(
+    "/{user_id}/apps",
+    responses=_APP_RESPONSES,
+    summary="Assign apps to a user (deprecated; use PUT)",
+    description=_APP_DESCRIPTION,
+    deprecated=True,
+)
+def patch_apps(
+    user_id: str,
+    body: AssignAppsRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:apps", "assign_apps")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+    organizations: OrganizationPort = Depends(get_organizations),
+) -> dict[str, Any]:
+    return _assign_org_apps(user_id, body, access, directory, organizations)
 
 
 @router.patch(

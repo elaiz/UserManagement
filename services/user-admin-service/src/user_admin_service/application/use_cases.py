@@ -399,6 +399,14 @@ def reject_org_admin_usm_removal_from_admin(
         )
 
 
+def reject_org_admin_inactive_target(current: User) -> None:
+    # A suspended membership and an account block both project as DISABLED.
+    if current.status is UserStatus.DISABLED:
+        raise PermissionError(
+            "Organization administrators can manage only active members"
+        )
+
+
 def reject_org_admin_last_admin_demotion(
     directory: UserDirectoryPort,
     user_id: UserId,
@@ -439,6 +447,7 @@ __all__ = [
     "list_users",
     "list_users_in_organization",
     "reject_org_admin_demotion",
+    "reject_org_admin_inactive_target",
     "reject_org_admin_last_admin_demotion",
     "reject_org_admin_promotion",
     "reject_org_admin_usm_removal_from_admin",
