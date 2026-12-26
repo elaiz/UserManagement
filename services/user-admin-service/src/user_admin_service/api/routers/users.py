@@ -20,6 +20,7 @@ from user_admin_service.api.schemas import (
     InviteUserRequest,
     MembershipStatusRequest,
     ScopedDisableRequest,
+    coerce_assignable_roles,
     coerce_disable_scope,
     coerce_membership_action,
     coerce_roles,
@@ -174,21 +175,66 @@ def list_all(
     return users
 
 
-@router.patch(
-    "/{user_id}/roles",
-    responses=_AUTH_RESPONSES,
-    summary="Assign roles to a user",
+_ROLE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    403: {
+        "description": (
+            "Missing admin:roles, organization_id that is not the token org_id, "
+            "adding or removing admin, or a platform privilege name"
+        ),
+        "content": {
+            "application/json": {
+                "example": {"error": "forbidden", "message": "Forbidden"}
+            }
+        },
+    },
+    404: {
+        "description": "Unknown membership in this organization",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    422: {
+        "description": "Empty roles list or a role other than viewer, editor, admin",
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+_ROLE_DESCRIPTION = (
+    "Replaces the roles of the target's membership in the token org_id. "
+    "The scope is always the token org_id; a body organization_id, when present, "
+    "must match it. Only viewer, editor, and admin are valid and the list must be "
+    "non-empty. Organization administrators cannot add or remove admin (USM-32). "
+    "Other memberships, personal access, and app grants are unchanged. "
+    "platform:admin is never assignable."
 )
-def patch_roles(
+
+
+def _assign_org_roles(
     user_id: str,
     body: AssignRolesRequest,
-    access: OrganizationAccess = Depends(
-        require_organization_operation("admin:roles", "assign_roles")
-    ),
-    directory: UserDirectoryPort = Depends(get_directory),
+    access: OrganizationAccess,
+    directory: UserDirectoryPort,
 ) -> dict[str, Any]:
+    if (
+        "organization_id" in body.model_fields_set
+        and body.organization_id != access.organization_id
+    ):
+        _deny_org(access, "assign_roles", user_id)
+        raise ForbiddenError(
+            "Organization does not match the authenticated principal"
+        )
     try:
-        roles = coerce_roles(body.roles)
+        roles = coerce_assignable_roles(body.roles)
         current = directory.get_membership(UserId(user_id), access.organization_id)
         if current is None:
             raise KeyError(f"Unknown user: {user_id}")
@@ -238,6 +284,41 @@ def patch_roles(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+@router.put(
+    "/{user_id}/roles",
+    responses=_ROLE_RESPONSES,
+    summary="Replace roles in this organization membership",
+    description=_ROLE_DESCRIPTION,
+)
+def put_roles(
+    user_id: str,
+    body: AssignRolesRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:roles", "assign_roles")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> dict[str, Any]:
+    return _assign_org_roles(user_id, body, access, directory)
+
+
+@router.patch(
+    "/{user_id}/roles",
+    responses=_ROLE_RESPONSES,
+    summary="Assign roles to a user (deprecated; use PUT)",
+    description=_ROLE_DESCRIPTION,
+    deprecated=True,
+)
+def patch_roles(
+    user_id: str,
+    body: AssignRolesRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:roles", "assign_roles")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> dict[str, Any]:
+    return _assign_org_roles(user_id, body, access, directory)
 
 
 @router.patch(

@@ -51,6 +51,12 @@ class Auth0UserDirectory:
         organization_id: str | None,
         roles: Sequence[Role],
     ) -> User:
+        """Must write through ``replace_scoped_roles`` (USM-15).
+
+        Only ``app_metadata.elaiz.organizations[organization_id].roles`` (or
+        ``elaiz.personal.roles`` when ``organization_id`` is ``None``) changes.
+        Flat ``app_metadata.roles`` must never be written.
+        """
         raise NotImplementedError(_MSG)
 
     def set_apps_in_organization(

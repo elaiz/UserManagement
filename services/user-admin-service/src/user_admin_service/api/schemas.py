@@ -26,7 +26,19 @@ class InviteUserRequest(BaseModel):
 
 
 class AssignRolesRequest(BaseModel):
-    roles: list[str]
+    roles: list[str] = Field(
+        description=(
+            "Replacement role list for this membership. Must be non-empty; "
+            "each value is one of viewer, editor, admin."
+        ),
+    )
+    organization_id: str | None = Field(
+        default=None,
+        description=(
+            "Optional. When present it must equal the token org_id. Any other "
+            "value, including null, returns 403."
+        ),
+    )
 
 
 class AssignAppsRequest(BaseModel):
@@ -41,8 +53,18 @@ class PlatformInviteUserRequest(BaseModel):
 
 
 class PlatformAssignRolesRequest(BaseModel):
-    organization_id: str | None
-    roles: list[str]
+    organization_id: str | None = Field(
+        description=(
+            "Required scope. A string selects that organization membership; "
+            "null selects personal access. A missing key returns 422."
+        ),
+    )
+    roles: list[str] = Field(
+        description=(
+            "Replacement role list for the selected scope. Must be non-empty; "
+            "each value is one of viewer, editor, admin."
+        ),
+    )
 
 
 class PlatformAssignAppsRequest(BaseModel):
@@ -102,6 +124,13 @@ def coerce_roles(raw_roles: list[str]) -> list[Role]:
         except ValueError as exc:
             raise ValidationError("Invalid request") from exc
     return parsed
+
+
+def coerce_assignable_roles(raw_roles: list[str]) -> list[Role]:
+    """Parse a non-empty replacement role list, removing duplicates in order."""
+    if not raw_roles:
+        raise ValidationError("Invalid request")
+    return list(dict.fromkeys(coerce_roles(raw_roles)))
 
 
 def user_to_dict(user: User) -> dict[str, Any]:
