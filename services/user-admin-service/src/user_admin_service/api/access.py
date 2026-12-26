@@ -54,6 +54,7 @@ def _audit_denied(
     scope: str,
     action: str,
     organization_id: str | None,
+    target_scope: str | None = None,
 ) -> None:
     record_audit(
         actor=principal.sub,
@@ -62,6 +63,7 @@ def _audit_denied(
         organization_id=organization_id,
         action=action,
         outcome="denied",
+        target_scope=target_scope,
     )
 
 
@@ -155,11 +157,13 @@ def require_organization_operation(
 def require_platform_operation(
     permission: str | None = None,
     action: str = "platform_operation",
+    target_scope: str | None = None,
 ) -> Callable[..., PlatformAccess]:
     """Dual check: platform:admin claim plus a server-side assignment.
 
     A directory identity that is account-disabled is rejected even when the
-    token and grant are otherwise valid.
+    token and grant are otherwise valid. ``target_scope`` is recorded on
+    guard denials when the route's target is known before the body is read.
     """
 
     def _check(
@@ -179,6 +183,7 @@ def require_platform_operation(
                 scope="platform",
                 action=action,
                 organization_id=audit_org,
+                target_scope=target_scope,
             )
             raise ForbiddenError(message)
 

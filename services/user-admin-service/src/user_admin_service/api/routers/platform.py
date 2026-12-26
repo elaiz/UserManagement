@@ -151,7 +151,9 @@ def invite(
 )
 def list_all(
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "list_users")
+        require_platform_operation(
+            "admin:users", "list_users", target_scope="directory"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
     organization_id: str | None = Query(default=None),
@@ -477,7 +479,9 @@ def patch_status(
     user_id: str,
     body: PlatformMembershipStatusRequest,
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "suspend_membership")
+        require_platform_operation(
+            "admin:users", "suspend_membership", target_scope="membership"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> dict[str, Any]:

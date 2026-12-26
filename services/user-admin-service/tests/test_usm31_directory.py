@@ -578,6 +578,54 @@ def test_denied_calls_record_audit(caplog: pytest.LogCaptureFixture) -> None:
     ]
     assert denied and denied[0]["actor"] == ADMIN_A
     assert denied[0]["target"] == SHARED
+    assert denied[0]["target_scope"] == "membership"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "action", "target_scope"),
+    [
+        ("get", IDENTITIES + "?scope=all", None, "list_directory", "directory"),
+        ("get", f"{IDENTITIES}/{SHARED}", None, "get_identity", "directory"),
+        ("post", IDENTITIES, {"email": "x@example.com"}, "onboard_identity", "personal"),
+        (
+            "post",
+            f"{IDENTITIES}/{ADMIN_B}/memberships",
+            {"organization_id": ORG_A.id},
+            "attach_membership",
+            "membership",
+        ),
+        (
+            "delete",
+            f"{IDENTITIES}/{SHARED}/memberships/{ORG_B.id}",
+            None,
+            "remove_membership",
+            "membership",
+        ),
+    ],
+)
+def test_denied_identity_calls_record_target_scope(
+    caplog: pytest.LogCaptureFixture,
+    method: str,
+    path: str,
+    body,
+    action: str,
+    target_scope: str,
+) -> None:
+    with (
+        caplog.at_level(logging.INFO, logger="user_admin_service.audit"),
+        TestClient(_build_app()) as client,
+    ):
+        kwargs = {"headers": _admin(ADMIN_A, ORG_A.id)}
+        if body is not None:
+            kwargs["json"] = body
+        response = client.request(method.upper(), path, **kwargs)
+        assert response.status_code == 403
+    denied = [
+        p
+        for p in _audit_payloads(caplog)
+        if p["action"] == action and p["outcome"] == "denied"
+    ]
+    assert denied and denied[0]["target_scope"] == target_scope
 
 
 def test_org_admin_stays_inside_its_organization() -> None:

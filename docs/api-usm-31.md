@@ -132,7 +132,7 @@ Every handler emits the `privileged_operation` line with `actor`, `target`, `sco
 | `membership` | `attach_membership`, `remove_membership`, membership suspend and restore, and platform invite, role, or app changes in an organization |
 | `account` | `disable_account` and `enable_account` |
 
-`target_scope` separates personal-grant changes from account-wide changes, which both have `organization_id: null`. Outcomes are `allowed`, `denied`, `not_found`, and `conflict`. Guard denials are recorded by the platform guard with the route's audit action. Tokens, emails, and request bodies stay out of the log. Missing authentication stays 401 and is not audited.
+`target_scope` separates personal-grant changes from account-wide changes, which both have `organization_id: null`. Outcomes are `allowed`, `denied`, `not_found`, and `conflict`. Guard denials are recorded by the platform guard with the route's audit action and, when the route's target is known before the body is read, the same `target_scope`. Tokens, emails, and request bodies stay out of the log. Missing authentication stays 401 and is not audited.
 
 ## Errors
 

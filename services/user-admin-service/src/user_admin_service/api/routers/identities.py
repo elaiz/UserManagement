@@ -232,7 +232,9 @@ def _audit(
 )
 def list_directory(
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "list_directory")
+        require_platform_operation(
+            "admin:users", "list_directory", target_scope="directory"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
     organizations: OrganizationPort = Depends(get_organizations),
@@ -293,7 +295,9 @@ def list_directory(
 def get_identity(
     user_id: str,
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "get_identity")
+        require_platform_operation(
+            "admin:users", "get_identity", target_scope="directory"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
     organizations: OrganizationPort = Depends(get_organizations),
@@ -336,7 +340,9 @@ def get_identity(
 def onboard(
     body: OnboardIdentityRequest,
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "onboard_identity")
+        require_platform_operation(
+            "admin:users", "onboard_identity", target_scope="personal"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
     invitation: InvitationPort = Depends(get_invitation),
@@ -399,7 +405,9 @@ def attach(
     user_id: str,
     body: AttachMembershipRequest,
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "attach_membership")
+        require_platform_operation(
+            "admin:users", "attach_membership", target_scope="membership"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
     organizations: OrganizationPort = Depends(get_organizations),
@@ -465,7 +473,9 @@ def remove(
     user_id: str,
     organization_id: str,
     access: PlatformAccess = Depends(
-        require_platform_operation("admin:users", "remove_membership")
+        require_platform_operation(
+            "admin:users", "remove_membership", target_scope="membership"
+        )
     ),
     directory: UserDirectoryPort = Depends(get_directory),
 ) -> Response:
