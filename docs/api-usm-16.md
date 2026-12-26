@@ -20,7 +20,7 @@ Only `usm` and `mul` are accepted. Any other value, such as `desktop`, `website`
 ## Scope selection
 
 - **Organization route.** The scope is always the token `org_id`. The body may include `organization_id`. If the key is present and differs from the token `org_id`, including an explicit `null`, the route returns 403 and records an audited denial. No organization admin can change personal grants or another organization's grants.
-- **Platform route.** `organization_id` is a required key. A missing key returns 422, so the scope is always explicit. A string selects that organization membership; `null` selects the personal grants of an independent identity (one with no memberships). `null` for an identity that has memberships returns 404, the same as for roles.
+- **Platform route.** `organization_id` is a required key. A missing key returns 422, so the scope is always explicit. A string selects that organization membership; `null` selects the personal grants of the identity. Since USM-31 this works for identities that also have memberships, and changes only the personal grants; see [API changes for USM-31](api-usm-31.md#personal-grants-for-identities-with-memberships).
 
 ## Who may do what
 

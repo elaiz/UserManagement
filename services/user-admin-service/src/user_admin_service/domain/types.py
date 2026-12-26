@@ -87,6 +87,30 @@ class Membership:
     apps: tuple[AppId, ...] = field(default_factory=tuple)
 
 
+class DirectoryScope(StrEnum):
+    """Explicit Super Administrator directory scope (USM-31)."""
+
+    ALL = "all"
+    INDEPENDENT = "independent"
+    ORGANIZATION = "organization"
+
+
+@dataclass(frozen=True, slots=True)
+class DirectoryEntry:
+    """One identity with every membership; never a per-organization projection."""
+
+    identity: Identity
+    memberships: tuple[Membership, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True, slots=True)
+class DirectoryPage:
+    entries: tuple[DirectoryEntry, ...]
+    total: int
+    offset: int
+    limit: int
+
+
 @dataclass(frozen=True, slots=True)
 class User:
     """HTTP/legacy projection of an identity in one organization, or independent."""

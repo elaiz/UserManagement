@@ -36,11 +36,11 @@ Super Administrator routes require `platform:admin` on the token **and** a serve
 | `PATCH` | `/v1/platform/users/{user_id}/roles` | body `organization_id` string or `null` |
 | `PUT` (`PATCH` deprecated) | `/v1/platform/users/{user_id}/apps` | body `organization_id` string or `null` |
 
-`organization_id: null` addresses an independent personal account. Platform invite of an email that already exists returns 409. Shared members are seeded in tests by reusing the same identity id across organizations. Platform PATCH of an existing membership remains allowed. Attach and remove of extra memberships remain USM-31.
+`organization_id: null` addresses personal access. Since USM-31 that includes the personal grants of an identity that also has memberships. Platform invite of an email that already exists returns 409. Shared members are seeded in tests by reusing the same identity id across organizations. Platform PATCH of an existing membership remains allowed. Attach and remove of extra memberships shipped in USM-31; see [API changes for USM-31](api-usm-31.md).
 
 USM-16 made `PUT .../apps` the primary app-grant route on both routers; `PATCH .../apps` is a deprecated alias with the same handler. See [API changes for USM-16](api-usm-16.md).
 
-USM-31 owns global directory pagination and search. These platform operations exist so USM-29 can prove cross-organization and independent access.
+Global directory pagination and search shipped in USM-31 as `GET /v1/platform/identities`; see [API changes for USM-31](api-usm-31.md). These platform operations exist so USM-29 can prove cross-organization and independent access.
 
 ## DevAuth seeding
 

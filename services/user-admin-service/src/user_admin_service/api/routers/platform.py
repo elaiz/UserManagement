@@ -68,6 +68,10 @@ _AUTH_RESPONSES: dict[int | str, dict[str, Any]] = {
 router = APIRouter(prefix="/v1/platform/users", tags=["platform-users"])
 
 
+def _target_scope(organization_id: str | None) -> str:
+    return "personal" if organization_id is None else "membership"
+
+
 @router.post(
     "",
     status_code=201,
@@ -99,6 +103,7 @@ def invite(
             target=None,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="invite_user",
             outcome="denied",
         )
@@ -109,6 +114,7 @@ def invite(
             target=None,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="invite_user",
             outcome="conflict",
         )
@@ -119,6 +125,7 @@ def invite(
             target=None,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="invite_user",
             outcome="denied",
         )
@@ -130,6 +137,7 @@ def invite(
         target=str(user.id),
         scope="platform",
         organization_id=body.organization_id,
+        target_scope=_target_scope(body.organization_id),
         action="invite_user",
         outcome="allowed",
     )
@@ -163,6 +171,7 @@ def list_all(
         target=None,
         scope="platform",
         organization_id=scope_org,
+        target_scope="directory",
         action="list_users",
         outcome="allowed",
     )
@@ -207,8 +216,9 @@ _ROLE_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 _ROLE_DESCRIPTION = (
     "Replaces the roles in one explicit scope. organization_id is required: a "
-    "string selects that organization membership and null selects personal "
-    "access. Only viewer, editor, and admin are valid and the list must be "
+    "string selects that organization membership and null selects the personal "
+    "grants of any identity, including one that also has memberships (USM-31). "
+    "Only viewer, editor, and admin are valid and the list must be "
     "non-empty. Platform callers may confer or revoke admin in any organization, "
     "including inactive ones. Other memberships and app grants are unchanged. "
     "Platform authority is never granted through this endpoint."
@@ -235,6 +245,7 @@ def _assign_platform_roles(
             target=user_id,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="assign_roles",
             outcome="denied",
         )
@@ -245,6 +256,7 @@ def _assign_platform_roles(
             target=user_id,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="assign_roles",
             outcome="not_found",
         )
@@ -254,6 +266,7 @@ def _assign_platform_roles(
         target=user_id,
         scope="platform",
         organization_id=body.organization_id,
+        target_scope=_target_scope(body.organization_id),
         action="assign_roles",
         outcome="allowed",
     )
@@ -334,8 +347,9 @@ _APP_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 _APP_DESCRIPTION = (
     "Replaces the apps in one explicit scope. organization_id is required: a "
-    "string selects that organization membership and null selects personal "
-    "access. Only usm and mul (MultiProcessor) are valid. An empty list clears "
+    "string selects that organization membership and null selects the personal "
+    "grants of any identity, including one that also has memberships (USM-31). "
+    "Only usm and mul (MultiProcessor) are valid. An empty list clears "
     "the selected scope only. The organization allowed apps limit applies to "
     "organization scope; personal grants are outside it. Platform callers may "
     "target inactive organizations and suspended members. Roles, status, and "
@@ -366,6 +380,7 @@ def _assign_platform_apps(
             target=user_id,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="assign_apps",
             outcome="denied",
         )
@@ -378,6 +393,7 @@ def _assign_platform_apps(
             target=user_id,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="assign_apps",
             outcome="not_found",
         )
@@ -387,6 +403,7 @@ def _assign_platform_apps(
         target=user_id,
         scope="platform",
         organization_id=body.organization_id,
+        target_scope=_target_scope(body.organization_id),
         action="assign_apps",
         outcome="allowed",
     )
@@ -488,6 +505,7 @@ def patch_status(
             target=user_id,
             scope="platform",
             organization_id=body.organization_id,
+            target_scope=_target_scope(body.organization_id),
             action="suspend_membership",
             outcome="not_found",
         )
@@ -497,6 +515,7 @@ def patch_status(
         target=user_id,
         scope="platform",
         organization_id=body.organization_id,
+        target_scope=_target_scope(body.organization_id),
         action=audit_action,
         outcome="allowed",
     )
@@ -566,6 +585,7 @@ def _apply_platform_scoped_access_change(
             target=user_id,
             scope="platform",
             organization_id=organization_id,
+            target_scope=scope,
             action=audit_action,
             outcome="not_found",
         )
@@ -577,6 +597,7 @@ def _apply_platform_scoped_access_change(
         target=user_id,
         scope="platform",
         organization_id=organization_id,
+        target_scope=scope,
         action=audit_action,
         outcome="allowed",
     )

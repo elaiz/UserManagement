@@ -9,6 +9,9 @@ from user_admin_service.adapters.memory.store import InMemoryStore
 from user_admin_service.application.ports import ConflictError
 from user_admin_service.domain import (
     AppId,
+    DirectoryEntry,
+    DirectoryPage,
+    DirectoryScope,
     Email,
     Identity,
     Membership,
@@ -332,6 +335,84 @@ class MemoryUserDirectory:
             return None
         return membership
 
+    def search_identities(
+        self,
+        *,
+        scope: DirectoryScope,
+        organization_id: str | None,
+        query: str | None,
+        offset: int,
+        limit: int,
+    ) -> DirectoryPage:
+        needle = (query or "").strip().casefold()
+        entries: list[DirectoryEntry] = []
+        for identity in self._store.identities.values():
+            memberships = self.memberships_of(identity.id)
+            if scope is DirectoryScope.INDEPENDENT and memberships:
+                continue
+            if scope is DirectoryScope.ORGANIZATION and not any(
+                membership.organization_id == organization_id
+                for membership in memberships
+            ):
+                continue
+            if needle and not (
+                needle in str(identity.email).casefold()
+                or needle in str(identity.id).casefold()
+            ):
+                continue
+            entries.append(
+                DirectoryEntry(identity=identity, memberships=tuple(memberships))
+            )
+        entries.sort(
+            key=lambda entry: (
+                str(entry.identity.email).casefold(),
+                str(entry.identity.id),
+            )
+        )
+        return DirectoryPage(
+            entries=tuple(entries[offset : offset + limit]),
+            total=len(entries),
+            offset=offset,
+            limit=limit,
+        )
+
+    def memberships_of(self, user_id: UserId) -> list[Membership]:
+        return sorted(
+            self._store.memberships_for(user_id),
+            key=lambda membership: membership.organization_id,
+        )
+
+    def attach_membership(
+        self,
+        user_id: UserId,
+        organization_id: str,
+        *,
+        roles: Sequence[Role],
+        apps: Sequence[AppId],
+        status: UserStatus,
+    ) -> Membership:
+        self._require_identity(user_id)
+        key = (user_id, organization_id)
+        if key in self._store.memberships:
+            raise ConflictError(
+                "Identity is already a member of this organization"
+            )
+        membership = Membership(
+            identity_id=user_id,
+            organization_id=organization_id,
+            status=status,
+            roles=tuple(roles),
+            apps=tuple(apps),
+        )
+        self._store.memberships[key] = membership
+        return membership
+
+    def remove_membership(self, user_id: UserId, organization_id: str) -> None:
+        self._require_membership(user_id, organization_id)
+        key = (user_id, organization_id)
+        del self._store.memberships[key]
+        self._store.membership_status_before_suspend.pop(key, None)
+
     def _unique_organization_id(self, user_id: UserId) -> str | None:
         memberships = self._store.memberships_for(user_id)
         if not memberships:
@@ -388,12 +469,20 @@ class MemoryInvitation:
         organization_id: str | None,
         roles: Sequence[Role],
         apps: Sequence[AppId],
+        *,
+        subject: UserId | None = None,
     ) -> User:
+        """Create a new identity. ``subject`` pins the Auth0 user id (USM-31).
+
+        An existing email or subject is a conflict; never link by email.
+        """
         email_key = str(email).lower()
         if self._store.emails.get(email_key) is not None:
             raise ConflictError(f"Email already exists: {email}")
+        if subject is not None and subject in self._store.identities:
+            raise ConflictError(f"Identity already exists: {subject}")
 
-        user_id = UserId(str(uuid.uuid4()))
+        user_id = subject if subject is not None else UserId(str(uuid.uuid4()))
         identity = Identity(
             id=user_id,
             email=email,

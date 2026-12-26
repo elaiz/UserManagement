@@ -7,6 +7,8 @@ from typing import Protocol
 
 from user_admin_service.domain import (
     AppId,
+    DirectoryPage,
+    DirectoryScope,
     Email,
     Identity,
     Membership,
@@ -14,6 +16,7 @@ from user_admin_service.domain import (
     Role,
     User,
     UserId,
+    UserStatus,
 )
 
 
@@ -68,6 +71,30 @@ class UserDirectoryPort(Protocol):
         self, subject: str, organization_id: str
     ) -> Membership | None: ...
 
+    def search_identities(
+        self,
+        *,
+        scope: DirectoryScope,
+        organization_id: str | None,
+        query: str | None,
+        offset: int,
+        limit: int,
+    ) -> DirectoryPage: ...
+
+    def memberships_of(self, user_id: UserId) -> list[Membership]: ...
+
+    def attach_membership(
+        self,
+        user_id: UserId,
+        organization_id: str,
+        *,
+        roles: Sequence[Role],
+        apps: Sequence[AppId],
+        status: UserStatus,
+    ) -> Membership: ...
+
+    def remove_membership(self, user_id: UserId, organization_id: str) -> None: ...
+
 
 class InvitationPort(Protocol):
     def invite(
@@ -76,6 +103,8 @@ class InvitationPort(Protocol):
         organization_id: str | None,
         roles: Sequence[Role],
         apps: Sequence[AppId],
+        *,
+        subject: UserId | None = None,
     ) -> User: ...
 
 

@@ -6,6 +6,8 @@ from collections.abc import Sequence
 
 from user_admin_service.domain import (
     AppId,
+    DirectoryPage,
+    DirectoryScope,
     Email,
     Identity,
     Membership,
@@ -13,6 +15,7 @@ from user_admin_service.domain import (
     Role,
     User,
     UserId,
+    UserStatus,
 )
 
 _MSG = "Auth0 Management API wiring lands in USM-12+"
@@ -92,6 +95,47 @@ class Auth0UserDirectory:
     ) -> Membership | None:
         raise NotImplementedError(_MSG)
 
+    def search_identities(
+        self,
+        *,
+        scope: DirectoryScope,
+        organization_id: str | None,
+        query: str | None,
+        offset: int,
+        limit: int,
+    ) -> DirectoryPage:
+        """Read-only Users search; one entry per Auth0 user, not per membership."""
+        raise NotImplementedError(_MSG)
+
+    def memberships_of(self, user_id: UserId) -> list[Membership]:
+        """Read ``app_metadata.elaiz.organizations`` for one Auth0 user."""
+        raise NotImplementedError(_MSG)
+
+    def attach_membership(
+        self,
+        user_id: UserId,
+        organization_id: str,
+        *,
+        roles: Sequence[Role],
+        apps: Sequence[AppId],
+        status: UserStatus,
+    ) -> Membership:
+        """Add ``app_metadata.elaiz.organizations[organization_id]`` (USM-31).
+
+        Also adds the user as a member of the Auth0 Organization. Never touches
+        ``elaiz.personal`` and never links accounts by email.
+        """
+        raise NotImplementedError(_MSG)
+
+    def remove_membership(self, user_id: UserId, organization_id: str) -> None:
+        """Delete ``app_metadata.elaiz.organizations[organization_id]`` (USM-31).
+
+        Also removes the Auth0 Organization member. Never touches
+        ``elaiz.personal`` or the account ``blocked`` flag, and never links
+        accounts by email.
+        """
+        raise NotImplementedError(_MSG)
+
 
 class Auth0Invitation:
     def invite(
@@ -100,7 +144,13 @@ class Auth0Invitation:
         organization_id: str | None,
         roles: Sequence[Role],
         apps: Sequence[AppId],
+        *,
+        subject: UserId | None = None,
     ) -> User:
+        """``subject`` pins an existing Auth0 user id such as ``google-oauth2|...``.
+
+        Never searches or links accounts by email.
+        """
         raise NotImplementedError(_MSG)
 
 
