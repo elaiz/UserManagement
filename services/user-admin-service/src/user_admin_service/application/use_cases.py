@@ -341,6 +341,15 @@ def reject_org_admin_demotion(
         )
 
 
+def reject_org_admin_usm_removal_from_admin(
+    current_roles: Sequence[Role], requested_apps: Sequence[AppId]
+) -> None:
+    if Role.ADMIN in current_roles and AppId.USM not in requested_apps:
+        raise PermissionError(
+            "Organization administrators cannot remove USM from an administrator"
+        )
+
+
 def reject_org_admin_last_admin_demotion(
     directory: UserDirectoryPort,
     user_id: UserId,
@@ -381,6 +390,7 @@ __all__ = [
     "reject_org_admin_demotion",
     "reject_org_admin_last_admin_demotion",
     "reject_org_admin_promotion",
+    "reject_org_admin_usm_removal_from_admin",
     "rename_organization",
     "require_apps_allowed",
     "require_organization",

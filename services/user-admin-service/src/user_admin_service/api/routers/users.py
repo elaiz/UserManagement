@@ -31,6 +31,7 @@ from user_admin_service.application import (
     reject_org_admin_demotion,
     reject_org_admin_last_admin_demotion,
     reject_org_admin_promotion,
+    reject_org_admin_usm_removal_from_admin,
     restore_membership,
     suspend_membership,
 )
@@ -250,6 +251,10 @@ def patch_apps(
     organizations: OrganizationPort = Depends(get_organizations),
 ) -> dict[str, Any]:
     try:
+        current = directory.get_membership(UserId(user_id), access.organization_id)
+        if current is None:
+            raise KeyError(f"Unknown user: {user_id}")
+        reject_org_admin_usm_removal_from_admin(current.roles, body.apps)
         user = assign_apps_in_organization(
             directory,
             UserId(user_id),
@@ -257,6 +262,9 @@ def patch_apps(
             access.organization_id,
             organizations,
         )
+    except ForbiddenError:
+        _deny_org(access, "assign_apps", user_id)
+        raise
     except PermissionError as exc:
         _deny_org(access, "assign_apps", user_id)
         raise ForbiddenError(str(exc)) from exc

@@ -236,6 +236,70 @@ def test_org_admin_cannot_manage_organizations_or_grant_admin() -> None:
         assert invite_admin.status_code == 403
 
 
+def test_org_admin_cannot_remove_usm_from_administrators() -> None:
+    app = _platform_app(ORG_A, ORG_B)
+    _seed_member(
+        app,
+        user_id="dev|admin-a",
+        email="admin-a@local",
+        organization_id=ORG_A.id,
+        roles=[Role.ADMIN],
+        apps=[AppId.USM, AppId.MUL],
+    )
+    _seed_member(
+        app,
+        user_id="admin-a2",
+        email="admin-a2@example.com",
+        organization_id=ORG_A.id,
+        roles=[Role.ADMIN],
+        apps=[AppId.USM, AppId.MUL],
+    )
+    _seed_member(
+        app,
+        user_id="member-a",
+        email="member-a@example.com",
+        organization_id=ORG_A.id,
+        roles=[Role.VIEWER],
+        apps=[AppId.USM, AppId.MUL],
+    )
+    token = _org_admin_token("dev|admin-a", ORG_A.id, "admin-a@local")
+    with TestClient(app) as client:
+        stripped_peer = client.patch(
+            "/v1/admin/users/admin-a2/apps",
+            headers=_auth(token),
+            json={"apps": ["mul"]},
+        )
+        stripped_self = client.patch(
+            "/v1/admin/users/dev|admin-a/apps",
+            headers=_auth(token),
+            json={"apps": []},
+        )
+        kept_usm = client.patch(
+            "/v1/admin/users/admin-a2/apps",
+            headers=_auth(token),
+            json={"apps": ["usm"]},
+        )
+        viewer_apps = client.patch(
+            "/v1/admin/users/member-a/apps",
+            headers=_auth(token),
+            json={"apps": ["mul"]},
+        )
+        still_admin = client.get("/v1/admin/users", headers=_auth(token))
+
+        assert stripped_peer.status_code == 403
+        assert stripped_self.status_code == 403
+        assert kept_usm.status_code == 200
+        assert kept_usm.json()["apps"] == ["usm"]
+        assert viewer_apps.status_code == 200
+        assert still_admin.status_code == 200
+        peer = next(row for row in still_admin.json() if row["id"] == "admin-a2")
+        actor = next(row for row in still_admin.json() if row["id"] == "dev|admin-a")
+        assert "usm" in peer["apps"]
+        assert "admin" in peer["roles"]
+        assert "usm" in actor["apps"]
+        assert "admin" in actor["roles"]
+
+
 def test_delegation_respects_allowed_apps_and_recovery() -> None:
     app = _platform_app(ORG_A, ORG_B)
     _seed_member(
