@@ -32,10 +32,11 @@ production can wait; the MFA row must still be reviewed.
 - [ ] SPA display name is **UserManagement**, matching the running admin-web
       HTML title and on-page heading
 - [ ] Universal Login branding uses the SPA display name **UserManagement**
-- [ ] Logout returns to `/login`. In development, Auth0 logout currently
-      returns to `http://localhost:5174`, where UserManagement shows Sign in
-      until a `/login` route exists. Production logout URL stays blank until
-      approved.
+- [ ] Logout returns through the registered root URL, then UserManagement
+      sends a signed-out browser to `/login`. In development, Auth0 logout
+      `returnTo` stays `http://localhost:5174`. Do not add `/login` to Auth0
+      logout URLs unless that path is also registered. Production logout URL
+      stays blank until approved.
 - [ ] No secrets in git, browser code, or test evidence
 - [ ] SPA Auth0 cache uses `localStorage` so the session survives reloads;
       XSS on the SPA origin could read those tokens (accepted trade-off; no

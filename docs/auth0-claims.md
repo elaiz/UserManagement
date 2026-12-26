@@ -139,7 +139,7 @@ A platform token must not carry an organization id. Organization admin tokens re
 ### Initial assignment
 
 - **Production:** assign the Auth0 **Super Administrator** role and create the matching server-side assignment. Also set `app_metadata.elaiz.platform_granted` to true for that identity. Adding `platform:admin` to the USM API permission catalog is part of this contract. The post-login Action copies `platform:admin` onto a no-organization token when `platform_granted` is true or the tenant Super Administrator role is present. The API still requires the server-side assignment. See [Auth0 dashboard bootstrap](auth0-apps.md#super-administrator-bootstrap-usm-29).
-- **Local (`AUTH_MODE=dev`):** seed subject `dev|platform` as a server-side grant and use `DEV_PLATFORM_TOKEN` only when the seeded organizations include `org_local`. Also seed `dev|admin` as an active admin membership of `org_local` so organization routes can enforce live membership. Omitting `org_local` skips both fixtures; tests mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips seeding.
+- **Local (`AUTH_MODE=dev`):** seed subject `dev|platform` as a server-side grant and use `DEV_PLATFORM_TOKEN` only when the seeded organizations include `org_local`. Also seed `dev|admin` as an active admin membership of `org_local` so organization routes can enforce live membership. Omitting `org_local` skips both fixtures; tests mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips DevAuth seeding. Optional `AUTH0_PLATFORM_SUBJECT` grants that Auth0 `sub` in the in-memory platform store for local practice.
 
 ### Revocation
 
@@ -178,7 +178,7 @@ The Action recomputes claims from the current organization context and current `
 - To change context, start a new authorize (`loginWithRedirect`) with the chosen `organization` parameter, or with no organization for a personal or platform session.
 - Do not persist "last organization" on the user profile. That would leak the previous context into a later personal login.
 
-USM-19 and MUL consumers must reauthorize on context change. Reading a cached access token is not a context switch.
+USM-19 and MUL consumers must reauthorize on context change. Reading a cached access token is not a context switch. The UserManagement SPA organization switcher starts a new Auth0 authorize with the chosen organization, or with no organization for a personal or platform session.
 
 ## In-memory migration and rollback
 

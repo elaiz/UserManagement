@@ -1,4 +1,4 @@
-"""Protected admin routes (ping for DevAuth / Swagger practice)."""
+"""Protected admin routes (ping and session for identity checks)."""
 
 from __future__ import annotations
 
@@ -35,4 +35,22 @@ def admin_ping(
         "ok": True,
         "sub": principal.sub,
         "roles": principal.roles,
+    }
+
+
+@router.get(
+    "/session",
+    responses=_AUTH_RESPONSES,
+    summary="Authenticated session claims (no permission check)",
+)
+def admin_session(
+    principal: Principal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    return {
+        "sub": principal.sub,
+        "email": principal.email,
+        "roles": principal.roles,
+        "permissions": principal.permissions,
+        "apps": principal.apps,
+        "org_id": principal.org_id or None,
     }

@@ -8,9 +8,9 @@ verified in Auth0.
 USM-9 registered the applications. USM-30 sets USM login policy and Google
 sign-in, and the admin-web SPA now starts Authorization Code + PKCE login,
 handles `/callback`, and signs out. USM-10 adds Organizations fixtures and the
-post-login Action that copies context-specific claims. It does not change the
-Native MUL client's login policy or validate Auth0 JWTs in the API (later
-USM-19 work).
+post-login Action that copies context-specific claims. USM-19 validates Auth0
+JWTs in the API, gates the SPA dashboard, and finishes logout through `/login`.
+It does not change the Native MUL client's login policy.
 
 ## Dashboard settings
 
@@ -91,7 +91,9 @@ For **Cubicle Ninja User Management**, use these URLs for the
 
 The SPA uses `http://localhost:5174/callback` as its `redirect_uri` and handles
 that route with PKCE. The root URL remains allowed for redirects and is the
-logout `returnTo`. Don't add port 5173 or wildcards. Production needs its own
+logout `returnTo`. After logout, the SPA sends a signed-out browser to
+`/login`. Don't add `/login` to Auth0 logout URLs unless that path is also
+registered. Don't add port 5173 or wildcards. Production needs its own
 approved HTTPS URLs, not localhost entries.
 
 For the Native MUL client, save `multiprocessor://callback` under
@@ -177,10 +179,12 @@ npx.cmd --yes auth0-deploy-cli@9.6.0 import -i auth0/tenant.yaml --dry-run --int
    without scheme or path. Keep `AUTH0_AUDIENCE=https://api.usm.elaiz.local`.
    Set `AUTH0_USM_CLIENT_ID` to the Cubicle Ninja User Management Client ID and
    `AUTH0_MUL_CLIENT_ID` to the Cubicle Ninja MultiProcessor Client ID.
-   Leave local practice on `AUTH_MODE=dev`. The SPA can complete hosted login
-   while the API still fail-closes Auth0 tokens. Deploy the USM-10 post-login
-   Action from [docs/auth0-post-login-action.js](auth0-post-login-action.js).
-   Service JWT validation (USM-19+) is separate work.
+   Leave local dashboard practice on `AUTH_MODE=dev`. With `AUTH_MODE=auth0`
+   and `AUTH0_DOMAIN` set, the API validates Auth0 access tokens. Deploy the
+   USM-10 post-login Action from
+   [docs/auth0-post-login-action.js](auth0-post-login-action.js).
+   Manual JWT and SPA checks are in
+   [docs/auth0-usm-19-verification.md](auth0-usm-19-verification.md).
 
 The SPA reads those same public values from the repo-root `.env` through Vite.
 Restart `npm run dev` after changing them. The browser bundle must not contain
@@ -213,8 +217,10 @@ In the development tenant:
    the Auth0 `user_id` (the same `sub` the API will see) in the ticket, never
    secrets.
 4. Create the matching server-side assignment for that `sub`. Local
-   `AUTH_MODE=dev` seeds `dev|platform` only when `org_local` is present;
-   production wiring lands with later Management API work (USM-12+).
+   `AUTH_MODE=dev` seeds `dev|platform` only when `org_local` is present.
+   Local `AUTH_MODE=auth0` may set `AUTH0_PLATFORM_SUBJECT` to the operator
+   `sub` so the in-memory store grants that identity. Production wiring lands
+   with later Management API work (USM-12+).
 5. Confirm the operator can obtain a no-organization token that includes
    `platform:admin` and omits `org_id` after the USM-10 Action is deployed.
    Choosing an organization must suppress `platform:admin`. Until live Auth0

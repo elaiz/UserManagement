@@ -42,7 +42,7 @@ USM-31 owns global directory pagination and search. These platform operations ex
 
 ## DevAuth seeding
 
-When `AUTH_MODE=dev` and `org_local` is among the seeded organizations, the API seeds an active `dev|admin` membership of `org_local` and a server-side platform grant for `dev|platform`. Omitting `org_local` skips both fixtures. Callers must mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips seeding.
+When `AUTH_MODE=dev` and `org_local` is among the seeded organizations, the API seeds an active `dev|admin` membership of `org_local` and a server-side platform grant for `dev|platform`. Omitting `org_local` skips both fixtures. Callers must mint a platform token and provision the grant through `PlatformPrivilegePort`. `AUTH_MODE=auth0` skips DevAuth seeding. Optional `AUTH0_PLATFORM_SUBJECT` grants that Auth0 subject in memory for local practice.
 
 ## Audit
 

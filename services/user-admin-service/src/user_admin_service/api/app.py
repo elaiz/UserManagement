@@ -2,6 +2,7 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from user_admin_service.adapters.memory import (
@@ -17,10 +18,21 @@ from user_admin_service.domain import AppId, Organization, Role, UserStatus
 
 # Matches DevAuth demo org_id so invite works with local tokens.
 _DEFAULT_ORG = Organization(id="org_local", name="Local Dev Org")
+_DEFAULT_CORS_ORIGINS = (
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
+)
 
 
 def _auth_mode() -> str:
     return os.getenv("AUTH_MODE", "auth0").strip().lower()
+
+
+def _cors_origins() -> list[str]:
+    raw = (os.getenv("CORS_ORIGINS") or "").strip()
+    if not raw:
+        return list(_DEFAULT_CORS_ORIGINS)
+    return [item.strip() for item in raw.split(",") if item.strip()]
 
 
 def _seed_dev_directory(store, platform_privileges: MemoryPlatformPrivilege) -> None:
@@ -39,11 +51,27 @@ def _seed_dev_directory(store, platform_privileges: MemoryPlatformPrivilege) -> 
     platform_privileges.grant("dev|platform")
 
 
+def _bootstrap_auth0_platform_grant(
+    platform_privileges: MemoryPlatformPrivilege,
+) -> None:
+    """Optional local AUTH_MODE=auth0 operator grant. Never inferred from org_id."""
+    subject = (os.getenv("AUTH0_PLATFORM_SUBJECT") or "").strip()
+    if subject:
+        platform_privileges.grant(subject)
+
+
 def create_app(
     seed_organizations: list[Organization] | None = None,
 ) -> FastAPI:
     configure_audit_logging()
     app = FastAPI(title="UserManagement Admin API")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins(),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     directory, invitation, organizations, store = build_memory_ports(
         seed_organizations=(
@@ -53,6 +81,8 @@ def create_app(
     platform_privileges = MemoryPlatformPrivilege(store)
     if _auth_mode() == "dev":
         _seed_dev_directory(store, platform_privileges)
+    elif _auth_mode() == "auth0":
+        _bootstrap_auth0_platform_grant(platform_privileges)
 
     app.state.directory = directory
     app.state.invitation = invitation

@@ -1,4 +1,4 @@
-"""HTTP auth dependency — DevAuth when AUTH_MODE=dev; Auth0 stub rejects."""
+"""HTTP auth dependency — DevAuth when AUTH_MODE=dev; Auth0 JWKS otherwise."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Callable
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from user_admin_service.adapters.auth0.jwt_adapter import Auth0JwtAdapter, Auth0JwtError
 from user_admin_service.adapters.devauth import (
     DEFAULT_DEV_JWT_SECRET,
     DevAuthAdapter,
@@ -53,8 +54,11 @@ def get_current_principal(
     mode = _auth_mode()
 
     if mode == "auth0":
-        # Auth0 JWT/JWKS validation lands later (USM-19+). Fail closed for now.
-        raise UnauthorizedError("Auth0 authentication is not configured")
+        adapter = Auth0JwtAdapter()
+        try:
+            return adapter.authenticate(token)
+        except Auth0JwtError as exc:
+            raise UnauthorizedError(str(exc)) from exc
 
     if mode != "dev":
         raise UnauthorizedError(f"Unsupported AUTH_MODE: {mode}")
