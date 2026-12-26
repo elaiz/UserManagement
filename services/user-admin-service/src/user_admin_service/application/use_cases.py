@@ -272,7 +272,7 @@ def count_active_administrators(
 ) -> int:
     count = 0
     for user in directory.list_by_organization(organization_id):
-        if Role.ADMIN not in user.roles:
+        if Role.ADMIN not in user.roles or AppId.USM not in user.apps:
             continue
         identity = directory.get_identity(user.id)
         if identity is None:
