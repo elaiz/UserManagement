@@ -36,7 +36,7 @@ Unknown identities or memberships in an authorized scope return 404. Viewer toke
 
 Membership disable calls `suspend_membership`. It sets that membership to `disabled` and leaves `identity.account_status`, personal access, and other memberships unchanged. `set_blocked` is not called.
 
-A person in two organizations can be disabled in one organization and remain active in the other. `GET /v1/admin/ping` for the unaffected organization still returns 200. List endpoints include disabled users.
+A person in two organizations can be disabled in one organization and remain active in the other. `GET /v1/admin/ping` with a token for the suspended organization returns 403. A token for the unaffected organization still returns 200. List endpoints include disabled users.
 
 Restore returns the membership to the status it had before suspend (`invited` or `active`). Enable is idempotent: restoring a membership that is not disabled leaves the current status.
 
@@ -53,6 +53,17 @@ Independent invited users keep `account_status` `ACTIVE` and `personal_status` `
 `POST .../enable` with `scope=account` unblocks the account. Previously suspended memberships stay `disabled`.
 
 Organization enable cannot undo a platform block. It restores the local membership and returns 204. The identity stays blocked, so `GET` continues to show `disabled`.
+
+## Identity routes
+
+`GET /v1/admin/ping` and `GET /v1/admin/session` still skip permission checks, but they honor directory suspension:
+
+1. A subject with no directory identity (for example `dev|viewer` or a grant-only `dev|platform`) gets 200.
+2. If the identity's account is blocked, every token for that subject gets 403 `Account is disabled`, including personal tokens without `org_id`.
+3. If the token has an `org_id` and that membership is `disabled`, the token gets 403 `Membership is suspended`.
+4. Otherwise the route returns 200. An `invited` membership, a token for an organization with no membership record, and a deactivated organization (USM-32) are not denied here.
+
+A local membership suspend leaves personal access (a token without `org_id`) and other organizations at 200. An account block revokes all of them. After the account is unblocked, tokens for memberships that were suspended before the block stay 403 until those memberships are enabled. Enable restores 200 on the next request. These denials are not audited.
 
 ## Audit
 
