@@ -11,7 +11,7 @@ These routes stay limited to the authenticated principal's organization:
 | `POST` | `/v1/admin/users` | `admin:users` |
 | `GET` | `/v1/admin/users` | `admin:users` |
 | `PATCH` | `/v1/admin/users/{user_id}/roles` | `admin:roles` |
-| `PATCH` | `/v1/admin/users/{user_id}/apps` | `admin:apps` |
+| `PUT` (`PATCH` deprecated) | `/v1/admin/users/{user_id}/apps` | `admin:apps` |
 
 USM-29 adds a live server check on every read and write:
 
@@ -34,9 +34,11 @@ Super Administrator routes require `platform:admin` on the token **and** a serve
 | `GET` | `/v1/platform/users` | optional `organization_id`, or `independent=true` |
 | `POST` | `/v1/platform/users` | body `organization_id` string or `null` |
 | `PATCH` | `/v1/platform/users/{user_id}/roles` | body `organization_id` string or `null` |
-| `PATCH` | `/v1/platform/users/{user_id}/apps` | body `organization_id` string or `null` |
+| `PUT` (`PATCH` deprecated) | `/v1/platform/users/{user_id}/apps` | body `organization_id` string or `null` |
 
 `organization_id: null` addresses an independent personal account. Platform invite of an email that already exists returns 409. Shared members are seeded in tests by reusing the same identity id across organizations. Platform PATCH of an existing membership remains allowed. Attach and remove of extra memberships remain USM-31.
+
+USM-16 made `PUT .../apps` the primary app-grant route on both routers; `PATCH .../apps` is a deprecated alias with the same handler. See [API changes for USM-16](api-usm-16.md).
 
 USM-31 owns global directory pagination and search. These platform operations exist so USM-29 can prove cross-organization and independent access.
 

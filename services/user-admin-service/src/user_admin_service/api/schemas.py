@@ -41,8 +41,21 @@ class AssignRolesRequest(BaseModel):
     )
 
 
+_APPS_FIELD_DESCRIPTION = (
+    "Replacement app list for the selected scope. An empty list clears it; "
+    "each value is usm or mul (mul is MultiProcessor)."
+)
+
+
 class AssignAppsRequest(BaseModel):
-    apps: list[AppId]
+    apps: list[AppId] = Field(description=_APPS_FIELD_DESCRIPTION)
+    organization_id: str | None = Field(
+        default=None,
+        description=(
+            "Optional. When present it must equal the token org_id. Any other "
+            "value, including null, returns 403."
+        ),
+    )
 
 
 class PlatformInviteUserRequest(BaseModel):
@@ -68,8 +81,13 @@ class PlatformAssignRolesRequest(BaseModel):
 
 
 class PlatformAssignAppsRequest(BaseModel):
-    organization_id: str | None
-    apps: list[AppId]
+    organization_id: str | None = Field(
+        description=(
+            "Required scope. A string selects that organization membership; "
+            "null selects personal access. A missing key returns 422."
+        ),
+    )
+    apps: list[AppId] = Field(description=_APPS_FIELD_DESCRIPTION)
 
 
 class MembershipStatusRequest(BaseModel):
@@ -131,6 +149,11 @@ def coerce_assignable_roles(raw_roles: list[str]) -> list[Role]:
     if not raw_roles:
         raise ValidationError("Invalid request")
     return list(dict.fromkeys(coerce_roles(raw_roles)))
+
+
+def coerce_assignable_apps(apps: list[AppId]) -> list[AppId]:
+    """Replacement app list for one scope; empty clears, duplicates removed in order."""
+    return list(dict.fromkeys(apps))
 
 
 def user_to_dict(user: User) -> dict[str, Any]:

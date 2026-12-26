@@ -65,6 +65,12 @@ class Auth0UserDirectory:
         organization_id: str | None,
         apps: Sequence[AppId],
     ) -> User:
+        """Must write through ``replace_scoped_apps`` (USM-16).
+
+        Only ``app_metadata.elaiz.organizations[organization_id].apps`` (or
+        ``elaiz.personal.apps`` when ``organization_id`` is ``None``) changes.
+        Flat ``app_metadata.apps`` must never be written.
+        """
         raise NotImplementedError(_MSG)
 
     def set_blocked(self, user_id: UserId, blocked: bool) -> User:
