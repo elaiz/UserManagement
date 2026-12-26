@@ -9,6 +9,23 @@ export type AdminUser = {
   status: string
 }
 
+export type AdminSession = {
+  sub: string
+  email: string
+  roles: string[]
+  permissions: string[]
+  apps: string[]
+  org_id: string | null
+}
+
+export type PlatformOrganization = {
+  id: string
+  name: string
+  slug: string
+  active: boolean
+  allowed_apps: string[]
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -50,6 +67,16 @@ export async function apiRequest<T>(
   return (await response.json()) as T
 }
 
+export function getSession(accessToken: string): Promise<AdminSession> {
+  return apiRequest<AdminSession>("/v1/admin/session", accessToken)
+}
+
+export function listPlatformOrganizations(
+  accessToken: string,
+): Promise<PlatformOrganization[]> {
+  return apiRequest<PlatformOrganization[]>("/v1/platform/organizations", accessToken)
+}
+
 export function listOrganizationUsers(accessToken: string): Promise<AdminUser[]> {
   return apiRequest<AdminUser[]>("/v1/admin/users", accessToken)
 }
@@ -87,4 +114,32 @@ export function invitePlatformUser(
     method: "POST",
     body: JSON.stringify(body),
   })
+}
+
+export function replaceOrganizationUserRoles(
+  accessToken: string,
+  userId: string,
+  roles: string[],
+): Promise<AdminUser> {
+  return apiRequest<AdminUser>(
+    `/v1/admin/users/${encodeURIComponent(userId)}/roles`,
+    accessToken,
+    { method: "PUT", body: JSON.stringify({ roles }) },
+  )
+}
+
+export function replacePlatformUserRoles(
+  accessToken: string,
+  userId: string,
+  organizationId: string,
+  roles: string[],
+): Promise<AdminUser> {
+  return apiRequest<AdminUser>(
+    `/v1/platform/users/${encodeURIComponent(userId)}/roles`,
+    accessToken,
+    {
+      method: "PUT",
+      body: JSON.stringify({ organization_id: organizationId, roles }),
+    },
+  )
 }

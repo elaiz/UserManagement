@@ -30,6 +30,7 @@ USM-32 adds platform organization lifecycle, administrator delegation, membershi
 USM-13 adds POST disable and enable for one membership or a whole account. See [API changes for USM-13](docs/api-usm-13.md).
 USM-15 adds PUT role replacement for viewer, editor, or admin in one explicit scope; PATCH roles is now a deprecated alias. See [API changes for USM-15](docs/api-usm-15.md).
 USM-16 adds PUT app-grant replacement for `usm`/`mul` in one explicit scope; PATCH apps is now a deprecated alias. See [API changes for USM-16](docs/api-usm-16.md).
+USM-22 adds the website organization context chip, a scoped member list, and a member detail page with a closed viewer/editor/admin role dropdown. Platform admins pick an organization before any list loads. See [USM-22 verification](docs/web-usm-22-verification.md).
 USM-31 adds the Super Administrator global identity directory (`/v1/platform/identities`): paged search with unique identity counts, independent onboarding (including a pinned Google subject), and membership attach and remove by `user_id`. Platform personal-grant changes now work for identities that also have memberships. See [API changes for USM-31](docs/api-usm-31.md).
 The Auth0 post-login Action source is [docs/auth0-post-login-action.js](docs/auth0-post-login-action.js).
 USM-10 copies context-specific claims for personal, organization, and platform
@@ -136,15 +137,17 @@ changing those values. Do not put a client secret in the SPA.
 Local Vite development follows `AUTH_MODE=dev` and shows DevAuth fixture
 buttons. Production builds default to Auth0 when `VITE_AUTH_MODE` is unset.
 Production builds also require `VITE_API_BASE_URL` so the SPA does not call
-each visitor's localhost. `/login`, `/users`, and `/callback` use SPA history
-fallback.
+each visitor's localhost. `/login`, `/users`, `/users/:id`, and `/callback` use
+SPA history fallback. `npm run test` runs the Vitest unit tests.
 
 The users dashboard calls the API from the browser, so the API enables CORS for
 `http://localhost:5174`. Organization admins use `/v1/admin/users`. Platform
 admins use `/v1/platform/users` and `/v1/platform/organizations`, and can enter
-the dashboard without selecting a customer organization. Switching Auth0
+the dashboard without selecting a customer organization, but must pick one
+(`?org=`) before members are listed. Member detail pages at `/users/:id?org=X`
+assign roles through the USM-15 `PUT …/roles` routes (USM-22). Switching Auth0
 organization context reauthorizes; it does not reuse a cached access token.
-USM-32, USM-13, USM-15, USM-16, and USM-31 are API-only; the SPA is unchanged.
+USM-32, USM-13, USM-16, and USM-31 are API-only; the SPA does not expose them.
 
 
 ## Repo layout
