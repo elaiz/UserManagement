@@ -21,7 +21,7 @@ USM-29 adds a live server check on every read and write:
 - active membership for `(sub, org_id)` with `usm` and role `admin`, else 403
 - membership-derived permission and token permission for the operation, else 403
 
-Token claims are an upper bound. Other memberships are not unioned. Cross-organization updates remain 404 with no organization leak. `GET /v1/admin/ping` stays identity-only.
+Token claims are an upper bound. Other memberships are not unioned. Cross-organization updates remain 404 with no organization leak. `GET /v1/admin/ping` stays permission-free, but rejects a suspended membership or blocked account (USM-13).
 
 Organization invite does not merge identities by email. If the email already exists, the API returns 409.
 

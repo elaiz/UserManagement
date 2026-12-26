@@ -64,6 +64,8 @@ uv run --env-file ../../.env user-admin-service
 3. Paste `DEV_ADMIN_TOKEN` (JWT only; no `Bearer ` prefix)
 4. `GET /v1/admin/ping` → `200` with `ok`, `sub`, `roles`
 5. `GET /v1/admin/session` → `200` with `sub`, `email`, `roles`, `permissions`, `apps`, `org_id`
+
+   Ping and session check no permissions, but both return `403` when the caller's membership in the token's `org_id` is suspended or the account is blocked (USM-13).
 6. Clear Authorize or paste garbage → `401` `{"error":"unauthorized","message":"..."}`
 7. Restart with `AUTH_MODE=auth0` and a configured `AUTH0_DOMAIN` → same DevAuth token → `401`
 8. A valid Auth0 access token for audience `https://api.usm.elaiz.local` → ping `200`

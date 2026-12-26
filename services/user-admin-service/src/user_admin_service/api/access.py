@@ -65,6 +65,30 @@ def _audit_denied(
     )
 
 
+def require_active_identity(
+    principal: Principal = Depends(get_current_principal),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> Principal:
+    """Identity routes skip permission checks but honor directory suspension.
+
+    Subjects with no directory identity pass. A blocked account is denied for
+    every token. A token with ``org_id`` is denied when that membership is
+    suspended; ``invited`` memberships and personal tokens are unaffected.
+    """
+    user_id = UserId(principal.sub)
+    identity = directory.get_identity(user_id)
+    if identity is None:
+        return principal
+    if identity.account_status is UserStatus.DISABLED:
+        raise ForbiddenError("Account is disabled")
+    organization_id = principal.org_id.strip()
+    if organization_id:
+        membership = directory.get_membership(user_id, organization_id)
+        if membership is not None and membership.status is UserStatus.DISABLED:
+            raise ForbiddenError("Membership is suspended")
+    return principal
+
+
 def require_organization_operation(
     permission: str,
     action: str,

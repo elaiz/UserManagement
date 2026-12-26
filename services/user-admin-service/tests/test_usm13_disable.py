@@ -81,6 +81,25 @@ def _listed(client: TestClient, token: str, user_id: str, path: str, **params):
     return next(row for row in response.json() if row["id"] == user_id)
 
 
+def _member_token(sub: str, email: str, org_id: str | None = None) -> str:
+    return mint_token(
+        sub=sub,
+        email=email,
+        roles=["viewer"],
+        permissions=[],
+        apps=["usm"],
+        org_id=org_id,
+    )
+
+
+def _shared_token(org_id: str | None = None) -> str:
+    return _member_token("shared", "shared@example.com", org_id)
+
+
+def _ping(client: TestClient, token: str) -> int:
+    return client.get("/v1/admin/ping", headers=_auth(token)).status_code
+
+
 def test_org_disable_and_enable_are_membership_scoped() -> None:
     app = _platform_app(ORG_A, ORG_B)
     _seed_member(
@@ -116,15 +135,11 @@ def test_org_disable_and_enable_are_membership_scoped() -> None:
     )
     admin_a = _org_admin_token("dev|admin-a", ORG_A.id, "admin-a@local")
     admin_b = _org_admin_token("dev|admin-b", ORG_B.id, "admin-b@local")
-    shared_b = mint_token(
-        sub="shared",
-        email="shared@example.com",
-        roles=["viewer"],
-        permissions=[],
-        apps=["usm"],
-        org_id=ORG_B.id,
-    )
+    shared_a = _shared_token(ORG_A.id)
+    shared_b = _shared_token(ORG_B.id)
     with TestClient(app) as client:
+        assert _ping(client, shared_a) == 200
+
         disabled = client.post(
             "/v1/admin/users/shared/disable",
             headers=_auth(admin_a),
@@ -146,8 +161,13 @@ def test_org_disable_and_enable_are_membership_scoped() -> None:
         listed_b = _listed(client, admin_b, "shared", "/v1/admin/users")
         assert listed_b["status"] == "active"
 
-        ping_b = client.get("/v1/admin/ping", headers=_auth(shared_b))
-        assert ping_b.status_code == 200
+        ping_a = client.get("/v1/admin/ping", headers=_auth(shared_a))
+        assert ping_a.status_code == 403
+        assert ping_a.json() == {
+            "error": "forbidden",
+            "message": "Membership is suspended",
+        }
+        assert _ping(client, shared_b) == 200
 
         identity = app.state.directory.get_identity(UserId("shared"))
         assert identity is not None
@@ -161,6 +181,8 @@ def test_org_disable_and_enable_are_membership_scoped() -> None:
         assert enabled.status_code == 204
         restored = _listed(client, admin_a, "shared", "/v1/admin/users")
         assert restored["status"] == "active"
+        assert _ping(client, shared_a) == 200
+        assert _ping(client, shared_b) == 200
 
         again = client.post(
             "/v1/admin/users/shared/enable",
@@ -187,6 +209,9 @@ def test_platform_account_disable_overlays_every_projection() -> None:
         roles=[Role.VIEWER],
     )
     platform = mint_platform_token()
+    shared_a = _shared_token(ORG_A.id)
+    shared_b = _shared_token(ORG_B.id)
+    shared_personal = _shared_token()
     with TestClient(app) as client:
         invited = client.post(
             "/v1/platform/users",
@@ -201,6 +226,8 @@ def test_platform_account_disable_overlays_every_projection() -> None:
         assert invited.status_code == 201
         independent_id = invited.json()["id"]
         assert invited.json()["status"] == "invited"
+        independent_personal = _member_token(independent_id, "solo@example.com")
+        assert _ping(client, independent_personal) == 200
 
         blocked = client.post(
             f"/v1/platform/users/{independent_id}/disable",
@@ -214,6 +241,7 @@ def test_platform_account_disable_overlays_every_projection() -> None:
             json={"scope": "account"},
         )
         assert blocked_again.status_code == 204
+        assert _ping(client, independent_personal) == 403
         independent = _listed(
             client,
             platform,
@@ -242,6 +270,7 @@ def test_platform_account_disable_overlays_every_projection() -> None:
             independent=True,
         )
         assert restored["status"] == "invited"
+        assert _ping(client, independent_personal) == 200
 
         membership_disabled = client.post(
             "/v1/platform/users/shared/disable",
@@ -271,6 +300,22 @@ def test_platform_account_disable_overlays_every_projection() -> None:
             json={"scope": "account"},
         )
         assert account_blocked.status_code == 204
+        account_blocked_again = client.post(
+            "/v1/platform/users/shared/disable",
+            headers=_auth(platform),
+            json={"scope": "account"},
+        )
+        assert account_blocked_again.status_code == 204
+
+        for token in (shared_a, shared_b, shared_personal):
+            assert _ping(client, token) == 403
+        blocked_ping = client.get("/v1/admin/ping", headers=_auth(shared_b))
+        assert blocked_ping.json() == {
+            "error": "forbidden",
+            "message": "Account is disabled",
+        }
+        blocked_session = client.get("/v1/admin/session", headers=_auth(shared_b))
+        assert blocked_session.status_code == 403
 
         listed_a = _listed(
             client,
@@ -319,6 +364,11 @@ def test_platform_account_disable_overlays_every_projection() -> None:
         )
         assert after_a["status"] == "disabled"
         assert after_b["status"] == "active"
+        assert _ping(client, shared_b) == 200
+        assert _ping(client, shared_personal) == 200
+        assert _ping(client, shared_a) == 403
+        session_b = client.get("/v1/admin/session", headers=_auth(shared_b))
+        assert session_b.status_code == 200
 
 
 def test_org_enable_cannot_undo_a_platform_account_block() -> None:
@@ -392,6 +442,7 @@ def test_last_admin_org_disable_is_409_platform_is_allowed() -> None:
         assert identity is not None
         membership = app.state.store.memberships[(UserId("dev|admin-a"), ORG_A.id)]
         assert membership.status is UserStatus.ACTIVE
+        assert _ping(client, token) == 200
 
         allowed = client.post(
             "/v1/platform/users/dev|admin-a/disable",
@@ -399,6 +450,15 @@ def test_last_admin_org_disable_is_409_platform_is_allowed() -> None:
             json=_membership_body(ORG_A.id),
         )
         assert allowed.status_code == 204
+        assert _ping(client, token) == 403
+
+        restored = client.post(
+            "/v1/platform/users/dev|admin-a/enable",
+            headers=_auth(platform),
+            json=_membership_body(ORG_A.id),
+        )
+        assert restored.status_code == 204
+        assert _ping(client, token) == 200
 
 
 def test_scope_validation_and_authorization() -> None:
