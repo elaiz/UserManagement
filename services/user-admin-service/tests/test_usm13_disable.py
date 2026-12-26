@@ -208,6 +208,12 @@ def test_platform_account_disable_overlays_every_projection() -> None:
             json={"scope": "account"},
         )
         assert blocked.status_code == 204
+        blocked_again = client.post(
+            f"/v1/platform/users/{independent_id}/disable",
+            headers=_auth(platform),
+            json={"scope": "account"},
+        )
+        assert blocked_again.status_code == 204
         independent = _listed(
             client,
             platform,
@@ -661,3 +667,67 @@ def test_independent_personal_ping_stays_up_after_local_suspend() -> None:
         assert identity.account_status is UserStatus.ACTIVE
         membership = app.state.store.memberships[(UserId("member"), ORG_A.id)]
         assert membership.status is UserStatus.DISABLED
+
+
+def test_disabled_platform_identity_cannot_use_platform_routes() -> None:
+    app = _platform_app(ORG_A)
+    _seed_member(
+        app,
+        user_id="dev|platform",
+        email="dev-platform@local",
+        organization_id=ORG_A.id,
+        roles=[Role.VIEWER],
+        apps=[AppId.USM],
+    )
+    app.state.platform_privileges.grant("platform-b")
+    platform = mint_platform_token()
+    other_platform = mint_token(
+        sub="platform-b",
+        email="platform-b@local",
+        roles=["admin"],
+        permissions=[
+            "platform:admin",
+            "admin:users",
+            "admin:roles",
+            "admin:apps",
+        ],
+        apps=["usm"],
+    )
+    with TestClient(app) as client:
+        listed = client.get(
+            "/v1/platform/users",
+            headers=_auth(platform),
+            params={"organization_id": ORG_A.id},
+        )
+        assert listed.status_code == 200
+
+        blocked = client.post(
+            "/v1/platform/users/dev|platform/disable",
+            headers=_auth(other_platform),
+            json={"scope": "account"},
+        )
+        assert blocked.status_code == 204
+        assert app.state.platform_privileges.is_granted("dev|platform")
+
+        denied = client.get(
+            "/v1/platform/users",
+            headers=_auth(platform),
+            params={"organization_id": ORG_A.id},
+        )
+        assert denied.status_code == 403
+        identity = app.state.directory.get_identity(UserId("dev|platform"))
+        assert identity is not None
+        assert identity.account_status is UserStatus.DISABLED
+
+        restored = client.post(
+            "/v1/platform/users/dev|platform/enable",
+            headers=_auth(other_platform),
+            json={"scope": "account"},
+        )
+        assert restored.status_code == 204
+        allowed = client.get(
+            "/v1/platform/users",
+            headers=_auth(platform),
+            params={"organization_id": ORG_A.id},
+        )
+        assert allowed.status_code == 200

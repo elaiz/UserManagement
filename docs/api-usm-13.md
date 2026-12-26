@@ -46,6 +46,8 @@ Organization administrators may locally disable a user whose account is already 
 
 Account disable is platform-only. It calls `set_blocked` and sets `identity.account_status` to `DISABLED`. Every projection of that identity, including independent accounts and every membership, reports `disabled`. Individual membership rows are not rewritten.
 
+Platform routes also reject a caller whose directory identity is `DISABLED`, even when the token still carries `platform:admin` and the server-side grant remains. A grant-only platform subject with no directory identity is unchanged. Re-enabling the account restores platform access on the next request. Repeated account disable is idempotent and keeps the saved pre-block status.
+
 Independent invited users keep `account_status` `ACTIVE` and `personal_status` `INVITED` until blocked. Unblocking restores the saved `account_status`, so the independent projection returns to `invited` or `active` as appropriate.
 
 `POST .../enable` with `scope=account` unblocks the account. Previously suspended memberships stay `disabled`.
