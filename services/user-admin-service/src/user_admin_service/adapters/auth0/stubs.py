@@ -62,6 +62,7 @@ class Auth0UserDirectory:
         raise NotImplementedError(_MSG)
 
     def set_blocked(self, user_id: UserId, blocked: bool) -> User:
+        # A later Management API adapter would map this to Users.update blocked.
         raise NotImplementedError(_MSG)
 
     def suspend_membership(

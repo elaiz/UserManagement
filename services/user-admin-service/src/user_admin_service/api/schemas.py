@@ -59,6 +59,18 @@ class PlatformMembershipStatusRequest(BaseModel):
     status: str
 
 
+class ScopedDisableRequest(BaseModel):
+    """Explicit membership vs account scope for disable and enable."""
+
+    scope: str = Field(
+        description='Disable scope: "membership" or "account". Missing or unknown values return 422.',
+    )
+    organization_id: str | None = Field(
+        default=None,
+        description='Required when scope is "membership". Must be omitted when scope is "account".',
+    )
+
+
 class CreateOrganizationRequest(BaseModel):
     name: str
     allowed_apps: list[AppId] | None = None
@@ -121,3 +133,24 @@ def coerce_membership_action(raw_status: str) -> str:
     if value in {UserStatus.ACTIVE.value, UserStatus.INVITED.value, "restore"}:
         return "restore"
     raise ValidationError("Invalid request")
+
+
+def coerce_disable_scope(
+    scope: str, organization_id: str | None
+) -> tuple[str, str | None]:
+    """Require an explicit membership or account scope.
+
+    ``membership`` must include ``organization_id``. ``account`` must omit it.
+    A missing organization must never default to account-wide blocking.
+    """
+    value = scope.strip().lower()
+    if value not in {"membership", "account"}:
+        raise ValidationError("Invalid request")
+    org = (organization_id or "").strip() or None
+    if value == "membership":
+        if org is None:
+            raise ValidationError("Invalid request")
+        return value, org
+    if org is not None:
+        raise ValidationError("Invalid request")
+    return value, None
