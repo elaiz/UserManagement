@@ -67,7 +67,7 @@ A local membership suspend leaves personal access (a token without `org_id`) and
 
 ## Audit
 
-Disable and enable emit the existing `privileged_operation` log line with `actor`, `target`, `scope`, `organization_id`, `action`, and `outcome`. Actions are `suspend_membership`, `restore_membership`, `disable_account`, and `enable_account`. Guard denials use `disable_user` or `enable_user`. Authenticated 403 denials are recorded. Tokens, emails, and request bodies stay out of the log. Missing authentication stays 401 and is not audited.
+Disable and enable emit the existing `privileged_operation` log line with `actor`, `target`, `scope`, `organization_id`, `action`, and `outcome`. Actions are `suspend_membership`, `restore_membership`, `disable_account`, and `enable_account`. Guard denials use `disable_user` or `enable_user`. Authenticated 403 denials from those disable and enable guards are recorded. Tokens, emails, and request bodies stay out of the log. Missing authentication stays 401 and is not audited. Identity-route 403 denials from `GET /v1/admin/ping` and `GET /v1/admin/session` are not audited.
 
 ## Error shapes
 
