@@ -12,6 +12,9 @@ from user_admin_service.application.ports import (
 )
 from user_admin_service.domain import (
     AppId,
+    DirectoryEntry,
+    DirectoryPage,
+    DirectoryScope,
     Email,
     Role,
     User,
@@ -259,7 +262,8 @@ def _identity_or_membership_missing(
         return
     if directory.get_identity(user_id) is not None:
         raise ConflictError(
-            "Identity is not a member of this organization; attach membership via USM-31"
+            "Identity is not a member of this organization; attach membership "
+            "via POST /v1/platform/identities/{user_id}/memberships (USM-31)"
         )
     raise KeyError(f"Unknown user: {user_id}")
 
@@ -372,6 +376,103 @@ def restore_membership(
     return directory.restore_membership(user_id, organization_id)
 
 
+def search_directory(
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
+    *,
+    scope: DirectoryScope,
+    organization_id: str | None,
+    query: str | None,
+    offset: int,
+    limit: int,
+) -> DirectoryPage:
+    """One row per identity; ``total`` counts identities, not memberships."""
+    if scope is DirectoryScope.ORGANIZATION:
+        if not organization_id:
+            raise ValueError("organization_id is required for organization scope")
+        require_organization(organizations, organization_id)
+    elif organization_id is not None:
+        raise ValueError("organization_id is only valid for organization scope")
+    return directory.search_identities(
+        scope=scope,
+        organization_id=organization_id,
+        query=query,
+        offset=offset,
+        limit=limit,
+    )
+
+
+def get_directory_entry(
+    directory: UserDirectoryPort, user_id: UserId
+) -> DirectoryEntry:
+    identity = directory.get_identity(user_id)
+    if identity is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    return DirectoryEntry(
+        identity=identity,
+        memberships=tuple(directory.memberships_of(user_id)),
+    )
+
+
+def onboard_identity(
+    invitation: InvitationPort,
+    email: Email,
+    roles: Sequence[Role],
+    apps: Sequence[AppId],
+    *,
+    subject: UserId | None = None,
+) -> User:
+    """Create an independent identity with personal grants only.
+
+    Personal grants sit outside any organization app ceiling. An existing
+    email or subject is a conflict; identities are never linked by email.
+    """
+    return invitation.invite(email, None, roles, apps, subject=subject)
+
+
+def attach_membership(
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
+    user_id: UserId,
+    organization_id: str,
+    roles: Sequence[Role],
+    apps: Sequence[AppId],
+    status: UserStatus = UserStatus.INVITED,
+) -> Membership:
+    """Add one organization membership to an existing identity.
+
+    Personal grants, account status, and other memberships are unchanged.
+    """
+    if directory.get_identity(user_id) is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    organization = require_organization(organizations, organization_id)
+    require_apps_allowed(organization, apps)
+    if directory.get_membership(user_id, organization_id) is not None:
+        raise ConflictError(
+            "Identity is already a member of this organization"
+        )
+    return directory.attach_membership(
+        user_id,
+        organization_id,
+        roles=roles,
+        apps=apps,
+        status=status,
+    )
+
+
+def remove_membership(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    organization_id: str,
+) -> None:
+    """Delete one membership; personal grants and account status are unchanged."""
+    if directory.get_identity(user_id) is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    if directory.get_membership(user_id, organization_id) is None:
+        raise KeyError(f"Unknown membership: {user_id} in {organization_id}")
+    directory.remove_membership(user_id, organization_id)
+
+
 def reject_org_admin_promotion(
     current_roles: Sequence[Role], requested_roles: Sequence[Role]
 ) -> None:
@@ -432,11 +533,13 @@ __all__ = [
     "assign_apps_in_organization",
     "assign_roles",
     "assign_roles_in_organization",
+    "attach_membership",
     "count_active_administrators",
     "create_organization",
     "designate_organization_admin",
     "disable_in_scope",
     "enable_in_scope",
+    "get_directory_entry",
     "get_organization",
     "get_user",
     "get_user_in_organization",
@@ -446,16 +549,19 @@ __all__ = [
     "list_organizations",
     "list_users",
     "list_users_in_organization",
+    "onboard_identity",
     "reject_org_admin_demotion",
     "reject_org_admin_inactive_target",
     "reject_org_admin_last_admin_demotion",
     "reject_org_admin_promotion",
     "reject_org_admin_usm_removal_from_admin",
+    "remove_membership",
     "rename_organization",
     "require_apps_allowed",
     "require_organization",
     "restore_membership",
     "revoke_organization_admin",
+    "search_directory",
     "set_organization_active",
     "set_organization_allowed_apps",
     "set_user_blocked",

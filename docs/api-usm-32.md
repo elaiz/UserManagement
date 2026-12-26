@@ -33,7 +33,7 @@ All of these require a platform Super Administrator session.
 
 Unknown organizations return 404. Organization admins receive 403 on these routes.
 
-Designation adds role `admin` and ensures `usm` is granted, without exceeding `allowed_apps`. The identity must already hold a membership in that organization. A known identity with no membership returns 409 and points to USM-31 attach. Invited administrators remain inactive until they accept; they cannot use delegated admin routes until the membership is active.
+Designation adds role `admin` and ensures `usm` is granted, without exceeding `allowed_apps`. The identity must already hold a membership in that organization. A known identity with no membership returns 409 and points to the USM-31 attach route, `POST /v1/platform/identities/{user_id}/memberships` ([API changes for USM-31](api-usm-31.md)). Invited administrators remain inactive until they accept; they cannot use delegated admin routes until the membership is active.
 
 Revocation strips `admin` and preserves viewer or editor roles. Platform callers may revoke the last active administrator. Organization callers cannot.
 
@@ -71,7 +71,7 @@ An organization with zero active administrators cannot self-recover. A Super Adm
 
 1. Signs in without an organization so the token carries `platform:admin`.
 2. Lists organizations with `GET /v1/platform/organizations` and opens the target, including if it is inactive.
-3. Lists members with `GET /v1/platform/users?organization_id=...`, or invites a new email with `POST /v1/platform/users`. Existing emails still return 409 until USM-31 attach ships. Seed a known identity in tests when a shared member is required.
+3. Lists members with `GET /v1/platform/users?organization_id=...`, or invites a new email with `POST /v1/platform/users`. An existing email still returns 409 on invite; attach that identity by `user_id` with `POST /v1/platform/identities/{user_id}/memberships` (USM-31).
 4. Designates that existing member with `POST /v1/platform/organizations/{organization_id}/administrators`.
 5. Reactivates the organization if it was deactivated.
 

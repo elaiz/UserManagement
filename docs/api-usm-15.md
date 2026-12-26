@@ -18,7 +18,7 @@ The body `roles` list replaces the roles of the selected membership or personal 
 ## Scope selection
 
 - **Organization route.** The scope is always the token `org_id`. The body may include `organization_id`. If the key is present and differs from the token `org_id`, including an explicit `null`, the route returns 403 and records an audited denial. No organization admin can modify personal roles or another organization's membership.
-- **Platform route.** `organization_id` is a required key. A missing key returns 422, so the scope is always explicit. Platform callers may target any organization, including inactive ones, or personal access with `null`.
+- **Platform route.** `organization_id` is a required key. A missing key returns 422, so the scope is always explicit. Platform callers may target any organization, including inactive ones, or personal access with `null`. Since USM-31, `null` addresses the personal grants of any identity, including one that also has memberships; see [API changes for USM-31](api-usm-31.md#personal-grants-for-identities-with-memberships).
 
 ## Validation order
 

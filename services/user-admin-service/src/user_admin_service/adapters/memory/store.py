@@ -54,12 +54,15 @@ class InMemoryStore:
         ]
 
     def project(self, user_id: UserId, organization_id: str | None) -> User | None:
+        """Project one explicit scope. ``None`` is personal access (USM-31).
+
+        Personal grants coexist with memberships, so the personal projection
+        exists for every identity. Organization routes never pass ``None``.
+        """
         identity = self.identities.get(user_id)
         if identity is None:
             return None
         if organization_id is None:
-            if self.memberships_for(user_id):
-                return None
             return project_user(identity, None)
         membership = self.memberships.get((user_id, organization_id))
         if membership is None:

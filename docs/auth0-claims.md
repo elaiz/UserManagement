@@ -60,7 +60,7 @@ The server also denies inactive memberships and inactive organizations, even whe
 
 Existing single-organization records remain valid: each current user row maps to one identity plus one membership with the same id, email, organization, roles, apps, and status.
 
-Invite APIs do not attach a second membership by matching an unverified email. An existing email returns 409. Multi-membership attach and remove remain USM-31 and require explicit identity targeting.
+Invite APIs do not attach a second membership by matching an unverified email. An existing email returns 409. Multi-membership attach and remove (USM-31) target the identity explicitly by `user_id` and never touch `elaiz.personal`; see [API changes for USM-31](api-usm-31.md).
 
 ## Scoped assignment storage
 

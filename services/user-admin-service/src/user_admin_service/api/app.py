@@ -13,7 +13,7 @@ from user_admin_service.adapters.memory import (
 from user_admin_service.api.audit import configure_audit_logging
 from user_admin_service.api.auth import ForbiddenError, UnauthorizedError
 from user_admin_service.api.errors import ConflictError, NotFoundError, ValidationError
-from user_admin_service.api.routers import admin, health, platform, users
+from user_admin_service.api.routers import admin, health, identities, platform, users
 from user_admin_service.api.routers import organizations as organization_routes
 from user_admin_service.domain import AppId, Organization, Role, UserStatus
 
@@ -100,6 +100,7 @@ def create_app(
     app.include_router(admin.router)
     app.include_router(users.router)
     app.include_router(platform.router)
+    app.include_router(identities.router)
     app.include_router(organization_routes.router)
 
     @app.exception_handler(UnauthorizedError)

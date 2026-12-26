@@ -186,14 +186,16 @@ def test_platform_personal_scope() -> None:
         assert cleared.status_code == 200
         assert cleared.json()["apps"] == []
 
-        # Personal scope addresses independent identities only (USM-29).
+        # Personal grants coexist with memberships (USM-31).
         member = client.put(
             f"/v1/platform/users/{SHARED}/apps",
             headers=_auth(platform),
             json={"organization_id": None, "apps": ["mul"]},
         )
-        assert member.status_code == 404
-        assert _personal_apps(client, SHARED) == (AppId.USM,)
+        assert member.status_code == 200
+        assert member.json()["organization_id"] is None
+        assert member.json()["apps"] == ["mul"]
+        assert _personal_apps(client, SHARED) == (AppId.MUL,)
         assert _platform_member(client, SHARED, ORG_A.id)["apps"] == ["usm"]
         assert _platform_member(client, SHARED, ORG_B.id)["apps"] == ["usm"]
 

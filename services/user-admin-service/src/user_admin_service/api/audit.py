@@ -38,8 +38,14 @@ def record_audit(
     action: str,
     outcome: str,
     organization_id: str | None = None,
+    target_scope: str | None = None,
 ) -> None:
-    """Emit actor/target/scope/action/outcome. Omits emails, tokens, and bodies."""
+    """Emit actor/target/scope/action/outcome. Omits emails, tokens, and bodies.
+
+    ``target_scope`` names what changed (``directory``, ``personal``,
+    ``membership``, or ``account``) so personal-grant and account-wide changes
+    are distinguishable even though both have no ``organization_id``.
+    """
     payload: dict[str, Any] = {
         "actor": actor,
         "target": target,
@@ -48,4 +54,6 @@ def record_audit(
         "action": action,
         "outcome": outcome,
     }
+    if target_scope is not None:
+        payload["target_scope"] = target_scope
     logger.info("privileged_operation %s", payload)
