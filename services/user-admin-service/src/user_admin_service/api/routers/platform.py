@@ -17,6 +17,7 @@ from user_admin_service.api.schemas import (
     PlatformInviteUserRequest,
     PlatformMembershipStatusRequest,
     ScopedDisableRequest,
+    coerce_assignable_roles,
     coerce_disable_scope,
     coerce_membership_action,
     coerce_roles,
@@ -167,21 +168,60 @@ def list_all(
     return [user_to_dict(user) for user in users]
 
 
-@router.patch(
-    "/{user_id}/roles",
-    responses=_AUTH_RESPONSES,
-    summary="Assign roles in an explicit organization or personal scope",
+_ROLE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    **_AUTH_RESPONSES,
+    403: {
+        "description": (
+            "Missing platform privilege or admin:roles, or a platform privilege name"
+        ),
+        "content": {
+            "application/json": {
+                "example": {"error": "forbidden", "message": "Forbidden"}
+            }
+        },
+    },
+    404: {
+        "description": "Unknown identity or no membership in the selected scope",
+        "content": {
+            "application/json": {
+                "example": {"error": "not_found", "message": "Unknown user"}
+            }
+        },
+    },
+    422: {
+        "description": (
+            "Missing organization_id key, empty roles list, or a role other than "
+            "viewer, editor, admin"
+        ),
+        "content": {
+            "application/json": {
+                "example": {
+                    "error": "validation_error",
+                    "message": "Invalid request",
+                }
+            }
+        },
+    },
+}
+
+_ROLE_DESCRIPTION = (
+    "Replaces the roles in one explicit scope. organization_id is required: a "
+    "string selects that organization membership and null selects personal "
+    "access. Only viewer, editor, and admin are valid and the list must be "
+    "non-empty. Platform callers may confer or revoke admin in any organization, "
+    "including inactive ones. Other memberships and app grants are unchanged. "
+    "Platform authority is never granted through this endpoint."
 )
-def patch_roles(
+
+
+def _assign_platform_roles(
     user_id: str,
     body: PlatformAssignRolesRequest,
-    access: PlatformAccess = Depends(
-        require_platform_operation("admin:roles", "assign_roles")
-    ),
-    directory: UserDirectoryPort = Depends(get_directory),
+    access: PlatformAccess,
+    directory: UserDirectoryPort,
 ) -> dict[str, Any]:
     try:
-        roles = coerce_roles(body.roles)
+        roles = coerce_assignable_roles(body.roles)
         user = assign_roles_in_organization(
             directory,
             UserId(user_id),
@@ -217,6 +257,41 @@ def patch_roles(
         outcome="allowed",
     )
     return user_to_dict(user)
+
+
+@router.put(
+    "/{user_id}/roles",
+    responses=_ROLE_RESPONSES,
+    summary="Replace roles in an explicit organization or personal scope",
+    description=_ROLE_DESCRIPTION,
+)
+def put_roles(
+    user_id: str,
+    body: PlatformAssignRolesRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:roles", "assign_roles")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> dict[str, Any]:
+    return _assign_platform_roles(user_id, body, access, directory)
+
+
+@router.patch(
+    "/{user_id}/roles",
+    responses=_ROLE_RESPONSES,
+    summary="Assign roles in an explicit scope (deprecated; use PUT)",
+    description=_ROLE_DESCRIPTION,
+    deprecated=True,
+)
+def patch_roles(
+    user_id: str,
+    body: PlatformAssignRolesRequest,
+    access: PlatformAccess = Depends(
+        require_platform_operation("admin:roles", "assign_roles")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> dict[str, Any]:
+    return _assign_platform_roles(user_id, body, access, directory)
 
 
 @router.patch(
