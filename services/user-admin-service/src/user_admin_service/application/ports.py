@@ -56,6 +56,14 @@ class UserDirectoryPort(Protocol):
 
     def set_blocked(self, user_id: UserId, blocked: bool) -> User: ...
 
+    def suspend_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User: ...
+
+    def restore_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User: ...
+
     def active_membership(
         self, subject: str, organization_id: str
     ) -> Membership | None: ...
@@ -73,6 +81,23 @@ class InvitationPort(Protocol):
 
 class OrganizationPort(Protocol):
     def get(self, organization_id: str) -> Organization | None: ...
+
+    def list(self) -> list[Organization]: ...
+
+    def create(
+        self,
+        name: str,
+        allowed_apps: Sequence[AppId] | None = None,
+        organization_id: str | None = None,
+    ) -> Organization: ...
+
+    def rename(self, organization_id: str, name: str) -> Organization: ...
+
+    def set_active(self, organization_id: str, active: bool) -> Organization: ...
+
+    def set_allowed_apps(
+        self, organization_id: str, apps: Sequence[AppId]
+    ) -> Organization: ...
 
 
 class PlatformPrivilegePort(Protocol):

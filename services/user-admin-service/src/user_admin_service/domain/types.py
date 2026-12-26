@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NewType
 
 UserId = NewType("UserId", str)
 Email = NewType("Email", str)
+
+ORGANIZATION_NAME_MAX = 100
+_SLUG_NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
 # Trusted Super Administrator permission. Not a Role and never assignable
 # through invite or role APIs.
@@ -53,6 +57,13 @@ class Organization:
     id: str
     name: str = ""
     active: bool = True
+    # Seeded and constructed records default to both products so existing
+    # single-organization fixtures keep MUL grants. API-created organizations
+    # start with USM only unless the platform sets otherwise.
+    allowed_apps: tuple[AppId, ...] = field(
+        default_factory=lambda: (AppId.USM, AppId.MUL)
+    )
+    slug: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,3 +158,43 @@ def membership_is_active(membership: Membership, identity: Identity) -> bool:
         identity.account_status is not UserStatus.DISABLED
         and membership.status is UserStatus.ACTIVE
     )
+
+
+def validate_organization_name(name: str) -> str:
+    """Trim and validate a human-readable organization display name."""
+    if not isinstance(name, str):
+        raise ValueError("Invalid organization name")
+    trimmed = name.strip()
+    if not trimmed or len(trimmed) > ORGANIZATION_NAME_MAX:
+        raise ValueError("Invalid organization name")
+    if any(ord(char) < 32 or ord(char) == 127 for char in trimmed):
+        raise ValueError("Invalid organization name")
+    return trimmed
+
+
+def organization_name_key(name: str) -> str:
+    return validate_organization_name(name).casefold()
+
+
+def slugify_organization_name(name: str) -> str:
+    """Auth0-style slug derived from a display name (future Management API)."""
+    trimmed = validate_organization_name(name).lower()
+    slug = _SLUG_NON_ALNUM.sub("-", trimmed).strip("-")
+    return slug or "organization"
+
+
+def effective_apps(
+    granted: tuple[AppId, ...] | list[AppId],
+    allowed: tuple[AppId, ...] | list[AppId],
+) -> tuple[AppId, ...]:
+    """Intersect membership grants with the organization app catalog."""
+    allowed_set = set(allowed)
+    return tuple(app for app in granted if app in allowed_set)
+
+
+def apps_within_ceiling(
+    requested: tuple[AppId, ...] | list[AppId],
+    allowed: tuple[AppId, ...] | list[AppId],
+) -> bool:
+    allowed_set = set(allowed)
+    return all(app in allowed_set for app in requested)

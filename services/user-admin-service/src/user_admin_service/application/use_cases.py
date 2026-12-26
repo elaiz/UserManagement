@@ -10,7 +10,18 @@ from user_admin_service.application.ports import (
     OrganizationPort,
     UserDirectoryPort,
 )
-from user_admin_service.domain import AppId, Email, Role, User, UserId
+from user_admin_service.domain import (
+    AppId,
+    Email,
+    Role,
+    User,
+    UserId,
+    UserStatus,
+    apps_within_ceiling,
+    membership_is_active,
+    validate_organization_name,
+)
+from user_admin_service.domain.types import Membership, Organization
 
 
 def invite_user(
@@ -20,13 +31,16 @@ def invite_user(
     organization_id: str | None,
     roles: Sequence[Role],
     apps: Sequence[AppId],
+    *,
+    require_active: bool = True,
 ) -> User:
     if organization_id is not None:
         organization = organizations.get(organization_id)
         if organization is None:
             raise ValueError(f"Unknown organization: {organization_id}")
-        if not organization.active:
+        if require_active and not organization.active:
             raise PermissionError("Organization is inactive")
+        require_apps_allowed(organization, apps)
     return invitation.invite(email, organization_id, roles, apps)
 
 
@@ -95,8 +109,14 @@ def assign_apps_in_organization(
     user_id: UserId,
     apps: Sequence[AppId],
     organization_id: str | None,
+    organizations: OrganizationPort | None = None,
 ) -> User:
     _require_user_in_organization(directory, user_id, organization_id)
+    if organization_id is not None and organizations is not None:
+        organization = organizations.get(organization_id)
+        if organization is None:
+            raise ValueError(f"Unknown organization: {organization_id}")
+        require_apps_allowed(organization, apps)
     return directory.set_apps_in_organization(user_id, organization_id, apps)
 
 
@@ -108,17 +128,266 @@ def set_user_blocked(
     return directory.set_blocked(user_id, blocked)
 
 
+def require_apps_allowed(
+    organization: Organization, apps: Sequence[AppId]
+) -> None:
+    if not apps_within_ceiling(apps, organization.allowed_apps):
+        raise PermissionError(
+            "Requested apps exceed the organization allowed apps"
+        )
+
+
+def require_organization(
+    organizations: OrganizationPort, organization_id: str
+) -> Organization:
+    organization = organizations.get(organization_id)
+    if organization is None:
+        raise KeyError(f"Unknown organization: {organization_id}")
+    return organization
+
+
+def list_organizations(organizations: OrganizationPort) -> list[Organization]:
+    return organizations.list()
+
+
+def create_organization(
+    organizations: OrganizationPort,
+    name: str,
+    allowed_apps: Sequence[AppId] | None = None,
+) -> Organization:
+    validate_organization_name(name)
+    return organizations.create(name, allowed_apps)
+
+
+def get_organization(
+    organizations: OrganizationPort, organization_id: str
+) -> Organization:
+    return require_organization(organizations, organization_id)
+
+
+def rename_organization(
+    organizations: OrganizationPort, organization_id: str, name: str
+) -> Organization:
+    require_organization(organizations, organization_id)
+    validate_organization_name(name)
+    return organizations.rename(organization_id, name)
+
+
+def set_organization_active(
+    organizations: OrganizationPort, organization_id: str, active: bool
+) -> Organization:
+    require_organization(organizations, organization_id)
+    return organizations.set_active(organization_id, active)
+
+
+def set_organization_allowed_apps(
+    organizations: OrganizationPort,
+    organization_id: str,
+    apps: Sequence[AppId],
+) -> Organization:
+    require_organization(organizations, organization_id)
+    return organizations.set_allowed_apps(organization_id, apps)
+
+
+def list_organization_administrators(
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
+    organization_id: str,
+) -> list[User]:
+    require_organization(organizations, organization_id)
+    return [
+        user
+        for user in directory.list_by_organization(organization_id)
+        if Role.ADMIN in user.roles
+    ]
+
+
+def _identity_or_membership_missing(
+    directory: UserDirectoryPort, user_id: UserId, organization_id: str
+) -> None:
+    membership = directory.get_membership(user_id, organization_id)
+    if membership is not None:
+        return
+    if directory.get_identity(user_id) is not None:
+        raise ConflictError(
+            "Identity is not a member of this organization; attach membership via USM-31"
+        )
+    raise KeyError(f"Unknown user: {user_id}")
+
+
+def designate_organization_admin(
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
+    user_id: UserId,
+    organization_id: str,
+) -> User:
+    organization = require_organization(organizations, organization_id)
+    _identity_or_membership_missing(directory, user_id, organization_id)
+    current = directory.get_membership(user_id, organization_id)
+    if current is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    roles = list(current.roles)
+    if Role.ADMIN not in roles:
+        roles.append(Role.ADMIN)
+    apps = list(current.apps)
+    if AppId.USM not in apps:
+        if AppId.USM not in organization.allowed_apps:
+            raise PermissionError(
+                "Organization does not allow the usm application"
+            )
+        apps.append(AppId.USM)
+    require_apps_allowed(organization, apps)
+    directory.set_roles_in_organization(user_id, organization_id, roles)
+    return directory.set_apps_in_organization(user_id, organization_id, apps)
+
+
+def revoke_organization_admin(
+    directory: UserDirectoryPort,
+    organizations: OrganizationPort,
+    user_id: UserId,
+    organization_id: str,
+    *,
+    allow_last_admin: bool = True,
+) -> User:
+    require_organization(organizations, organization_id)
+    _identity_or_membership_missing(directory, user_id, organization_id)
+    current = directory.get_membership(user_id, organization_id)
+    if current is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    if (
+        not allow_last_admin
+        and Role.ADMIN in current.roles
+        and current.status is UserStatus.ACTIVE
+        and count_active_administrators(directory, organization_id) <= 1
+    ):
+        raise ConflictError(
+            "Cannot revoke the last active organization administrator"
+        )
+    roles = [role for role in current.roles if role is not Role.ADMIN]
+    return directory.set_roles_in_organization(user_id, organization_id, roles)
+
+
+def count_active_administrators(
+    directory: UserDirectoryPort, organization_id: str
+) -> int:
+    count = 0
+    for user in directory.list_by_organization(organization_id):
+        if Role.ADMIN not in user.roles:
+            continue
+        identity = directory.get_identity(user.id)
+        if identity is None:
+            continue
+        membership = Membership(
+            identity_id=user.id,
+            organization_id=organization_id,
+            status=user.status,
+            roles=user.roles,
+            apps=user.apps,
+        )
+        # project_user copies identity DISABLED onto the projection, so a
+        # membership-disabled admin is already UserStatus.DISABLED here.
+        if membership_is_active(membership, identity):
+            count += 1
+    return count
+
+
+def suspend_membership(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    organization_id: str,
+    *,
+    allow_last_admin: bool = True,
+) -> User:
+    _require_user_in_organization(directory, user_id, organization_id)
+    current = directory.get_membership(user_id, organization_id)
+    if current is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    if (
+        not allow_last_admin
+        and Role.ADMIN in current.roles
+        and current.status is UserStatus.ACTIVE
+        and count_active_administrators(directory, organization_id) <= 1
+    ):
+        raise ConflictError(
+            "Cannot suspend the last active organization administrator"
+        )
+    return directory.suspend_membership(user_id, organization_id)
+
+
+def restore_membership(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    organization_id: str,
+) -> User:
+    _require_user_in_organization(directory, user_id, organization_id)
+    return directory.restore_membership(user_id, organization_id)
+
+
+def reject_org_admin_promotion(
+    current_roles: Sequence[Role], requested_roles: Sequence[Role]
+) -> None:
+    if Role.ADMIN in requested_roles and Role.ADMIN not in current_roles:
+        raise PermissionError(
+            "Organization administrators cannot designate other administrators"
+        )
+
+
+def reject_org_admin_demotion(
+    current_roles: Sequence[Role], requested_roles: Sequence[Role]
+) -> None:
+    if Role.ADMIN in current_roles and Role.ADMIN not in requested_roles:
+        raise PermissionError(
+            "Organization administrators cannot revoke administrator authority"
+        )
+
+
+def reject_org_admin_last_admin_demotion(
+    directory: UserDirectoryPort,
+    user_id: UserId,
+    organization_id: str,
+    requested_roles: Sequence[Role],
+) -> None:
+    current = directory.get_membership(user_id, organization_id)
+    if current is None:
+        raise KeyError(f"Unknown user: {user_id}")
+    if Role.ADMIN not in current.roles or Role.ADMIN in requested_roles:
+        return
+    if current.status is not UserStatus.ACTIVE:
+        return
+    if count_active_administrators(directory, organization_id) <= 1:
+        raise ConflictError(
+            "Cannot remove the last active organization administrator"
+        )
+
+
 __all__ = [
     "ConflictError",
     "assign_apps",
     "assign_apps_in_organization",
     "assign_roles",
     "assign_roles_in_organization",
+    "count_active_administrators",
+    "create_organization",
+    "designate_organization_admin",
+    "get_organization",
     "get_user",
     "get_user_in_organization",
     "invite_user",
     "list_independent_users",
+    "list_organization_administrators",
+    "list_organizations",
     "list_users",
     "list_users_in_organization",
+    "reject_org_admin_demotion",
+    "reject_org_admin_last_admin_demotion",
+    "reject_org_admin_promotion",
+    "rename_organization",
+    "require_apps_allowed",
+    "require_organization",
+    "restore_membership",
+    "revoke_organization_admin",
+    "set_organization_active",
+    "set_organization_allowed_apps",
     "set_user_blocked",
+    "suspend_membership",
 ]

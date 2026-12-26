@@ -18,8 +18,13 @@ from user_admin_service.domain import (
     UserId,
     UserStatus,
     membership_is_active,
+    organization_name_key,
     project_user,
+    slugify_organization_name,
+    validate_organization_name,
 )
+
+_DEFAULT_CREATE_APPS: tuple[AppId, ...] = (AppId.USM,)
 
 
 class MemoryOrganization:
@@ -28,6 +33,98 @@ class MemoryOrganization:
 
     def get(self, organization_id: str) -> Organization | None:
         return self._store.organizations.get(organization_id)
+
+    def list(self) -> list[Organization]:
+        return sorted(
+            self._store.organizations.values(),
+            key=lambda organization: (organization.name.casefold(), organization.id),
+        )
+
+    def create(
+        self,
+        name: str,
+        allowed_apps: Sequence[AppId] | None = None,
+        organization_id: str | None = None,
+    ) -> Organization:
+        display_name = validate_organization_name(name)
+        self._reject_duplicate_name(display_name)
+        org_id = (organization_id or "").strip() or f"org_{uuid.uuid4().hex}"
+        if org_id in self._store.organizations:
+            raise ConflictError(f"Organization already exists: {org_id}")
+        apps = tuple(allowed_apps) if allowed_apps is not None else _DEFAULT_CREATE_APPS
+        organization = Organization(
+            id=org_id,
+            name=display_name,
+            active=True,
+            allowed_apps=apps,
+            slug=slugify_organization_name(display_name),
+        )
+        self._store.organizations[org_id] = organization
+        return organization
+
+    def rename(self, organization_id: str, name: str) -> Organization:
+        organization = self._require(organization_id)
+        display_name = validate_organization_name(name)
+        self._reject_duplicate_name(display_name, exclude_id=organization_id)
+        updated = Organization(
+            id=organization.id,
+            name=display_name,
+            active=organization.active,
+            allowed_apps=organization.allowed_apps,
+            slug=slugify_organization_name(display_name),
+        )
+        self._store.organizations[organization_id] = updated
+        return updated
+
+    def set_active(self, organization_id: str, active: bool) -> Organization:
+        organization = self._require(organization_id)
+        if organization.active is active:
+            return organization
+        updated = Organization(
+            id=organization.id,
+            name=organization.name,
+            active=active,
+            allowed_apps=organization.allowed_apps,
+            slug=organization.slug,
+        )
+        self._store.organizations[organization_id] = updated
+        return updated
+
+    def set_allowed_apps(
+        self, organization_id: str, apps: Sequence[AppId]
+    ) -> Organization:
+        organization = self._require(organization_id)
+        updated = Organization(
+            id=organization.id,
+            name=organization.name,
+            active=organization.active,
+            allowed_apps=tuple(apps),
+            slug=organization.slug,
+        )
+        self._store.organizations[organization_id] = updated
+        return updated
+
+    def _require(self, organization_id: str) -> Organization:
+        organization = self._store.organizations.get(organization_id)
+        if organization is None:
+            raise KeyError(f"Unknown organization: {organization_id}")
+        return organization
+
+    def _reject_duplicate_name(
+        self, name: str, exclude_id: str | None = None
+    ) -> None:
+        key = organization_name_key(name)
+        for existing in self._store.organizations.values():
+            if exclude_id is not None and existing.id == exclude_id:
+                continue
+            if not existing.name.strip():
+                continue
+            try:
+                existing_key = organization_name_key(existing.name)
+            except ValueError:
+                continue
+            if existing_key == key:
+                raise ConflictError(f"Organization name already exists: {name}")
 
 
 class MemoryPlatformPrivilege:
@@ -178,6 +275,47 @@ class MemoryUserDirectory:
         )
         self._store.identities[user_id] = updated
         return self._require_account_projection(user_id)
+
+    def suspend_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User:
+        identity = self._require_identity(user_id)
+        membership = self._require_membership(user_id, organization_id)
+        key = (user_id, organization_id)
+        if membership.status is not UserStatus.DISABLED:
+            self._store.membership_status_before_suspend[key] = membership.status
+        updated_membership = Membership(
+            identity_id=membership.identity_id,
+            organization_id=membership.organization_id,
+            status=UserStatus.DISABLED,
+            roles=membership.roles,
+            apps=membership.apps,
+        )
+        self._store.memberships[key] = updated_membership
+        return project_user(identity, updated_membership)
+
+    def restore_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User:
+        identity = self._require_identity(user_id)
+        membership = self._require_membership(user_id, organization_id)
+        if membership.status is not UserStatus.DISABLED:
+            return project_user(identity, membership)
+        key = (user_id, organization_id)
+        restored_status = self._store.membership_status_before_suspend.pop(
+            key, UserStatus.ACTIVE
+        )
+        if restored_status is UserStatus.DISABLED:
+            restored_status = UserStatus.ACTIVE
+        updated_membership = Membership(
+            identity_id=membership.identity_id,
+            organization_id=membership.organization_id,
+            status=restored_status,
+            roles=membership.roles,
+            apps=membership.apps,
+        )
+        self._store.memberships[key] = updated_membership
+        return project_user(identity, updated_membership)
 
     def active_membership(
         self, subject: str, organization_id: str

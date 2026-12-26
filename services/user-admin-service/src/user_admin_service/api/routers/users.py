@@ -13,11 +13,13 @@ from user_admin_service.api.access import (
 from user_admin_service.api.audit import record_audit
 from user_admin_service.api.auth import ForbiddenError
 from user_admin_service.api.deps import get_directory, get_invitation, get_organizations
-from user_admin_service.api.errors import ConflictError, NotFoundError
+from user_admin_service.api.errors import ConflictError, NotFoundError, ValidationError
 from user_admin_service.api.schemas import (
     AssignAppsRequest,
     AssignRolesRequest,
     InviteUserRequest,
+    MembershipStatusRequest,
+    coerce_membership_action,
     coerce_roles,
     user_to_dict,
 )
@@ -26,6 +28,11 @@ from user_admin_service.application import (
     assign_roles_in_organization,
     invite_user,
     list_users_in_organization,
+    reject_org_admin_demotion,
+    reject_org_admin_last_admin_demotion,
+    reject_org_admin_promotion,
+    restore_membership,
+    suspend_membership,
 )
 from user_admin_service.application.ports import (
     ConflictError as DirectoryConflictError,
@@ -35,7 +42,7 @@ from user_admin_service.application.ports import (
     OrganizationPort,
     UserDirectoryPort,
 )
-from user_admin_service.domain import Email, UserId
+from user_admin_service.domain import Email, Role, UserId
 
 _AUTH_RESPONSES: dict[int | str, dict[str, Any]] = {
     401: {
@@ -59,6 +66,19 @@ _AUTH_RESPONSES: dict[int | str, dict[str, Any]] = {
 router = APIRouter(prefix="/v1/admin/users", tags=["admin-users"])
 
 
+def _deny_org(
+    access: OrganizationAccess, action: str, target: str | None = None
+) -> None:
+    record_audit(
+        actor=access.principal.sub,
+        target=target,
+        scope="organization",
+        organization_id=access.organization_id,
+        action=action,
+        outcome="denied",
+    )
+
+
 @router.post(
     "",
     status_code=201,
@@ -75,19 +95,16 @@ def invite(
 ) -> dict[str, Any]:
     organization_id = access.organization_id
     if body.organization_id != organization_id:
-        record_audit(
-            actor=access.principal.sub,
-            target=None,
-            scope="organization",
-            organization_id=organization_id,
-            action="invite_user",
-            outcome="denied",
-        )
+        _deny_org(access, "invite_user")
         raise ForbiddenError(
             "Organization does not match the authenticated principal"
         )
     try:
         roles = coerce_roles(body.roles)
+        if Role.ADMIN in roles:
+            raise ForbiddenError(
+                "Organization administrators cannot designate other administrators"
+            )
         user = invite_user(
             invitation,
             organizations,
@@ -97,14 +114,7 @@ def invite(
             body.apps,
         )
     except ForbiddenError:
-        record_audit(
-            actor=access.principal.sub,
-            target=None,
-            scope="organization",
-            organization_id=organization_id,
-            action="invite_user",
-            outcome="denied",
-        )
+        _deny_org(access, "invite_user")
         raise
     except DirectoryConflictError as exc:
         record_audit(
@@ -117,14 +127,7 @@ def invite(
         )
         raise ConflictError(str(exc)) from exc
     except PermissionError as exc:
-        record_audit(
-            actor=access.principal.sub,
-            target=None,
-            scope="organization",
-            organization_id=organization_id,
-            action="invite_user",
-            outcome="denied",
-        )
+        _deny_org(access, "invite_user")
         raise ForbiddenError(str(exc)) from exc
     except ValueError as exc:
         raise NotFoundError(str(exc)) from exc
@@ -181,6 +184,14 @@ def patch_roles(
 ) -> dict[str, Any]:
     try:
         roles = coerce_roles(body.roles)
+        current = directory.get_membership(UserId(user_id), access.organization_id)
+        if current is None:
+            raise KeyError(f"Unknown user: {user_id}")
+        reject_org_admin_promotion(current.roles, roles)
+        reject_org_admin_demotion(current.roles, roles)
+        reject_org_admin_last_admin_demotion(
+            directory, UserId(user_id), access.organization_id, roles
+        )
         user = assign_roles_in_organization(
             directory,
             UserId(user_id),
@@ -188,15 +199,21 @@ def patch_roles(
             access.organization_id,
         )
     except ForbiddenError:
+        _deny_org(access, "assign_roles", user_id)
+        raise
+    except PermissionError as exc:
+        _deny_org(access, "assign_roles", user_id)
+        raise ForbiddenError(str(exc)) from exc
+    except DirectoryConflictError as exc:
         record_audit(
             actor=access.principal.sub,
             target=user_id,
             scope="organization",
             organization_id=access.organization_id,
             action="assign_roles",
-            outcome="denied",
+            outcome="conflict",
         )
-        raise
+        raise ConflictError(str(exc)) from exc
     except KeyError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -230,6 +247,7 @@ def patch_apps(
         require_organization_operation("admin:apps", "assign_apps")
     ),
     directory: UserDirectoryPort = Depends(get_directory),
+    organizations: OrganizationPort = Depends(get_organizations),
 ) -> dict[str, Any]:
     try:
         user = assign_apps_in_organization(
@@ -237,7 +255,13 @@ def patch_apps(
             UserId(user_id),
             body.apps,
             access.organization_id,
+            organizations,
         )
+    except PermissionError as exc:
+        _deny_org(access, "assign_apps", user_id)
+        raise ForbiddenError(str(exc)) from exc
+    except ValueError as exc:
+        raise NotFoundError(str(exc)) from exc
     except KeyError as exc:
         record_audit(
             actor=access.principal.sub,
@@ -254,6 +278,100 @@ def patch_apps(
         scope="organization",
         organization_id=access.organization_id,
         action="assign_apps",
+        outcome="allowed",
+    )
+    return user_to_dict(user)
+
+
+@router.patch(
+    "/{user_id}/status",
+    responses={
+        **_AUTH_RESPONSES,
+        404: {
+            "description": "Unknown membership in this organization",
+            "content": {
+                "application/json": {
+                    "example": {"error": "not_found", "message": "Unknown user"}
+                }
+            },
+        },
+        409: {
+            "description": "Last active administrator cannot be suspended",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "error": "conflict",
+                        "message": "Cannot suspend the last active organization administrator",
+                    }
+                }
+            },
+        },
+        422: {
+            "description": "Invalid status payload",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "error": "validation_error",
+                        "message": "Invalid request",
+                    }
+                }
+            },
+        },
+    },
+    summary="Suspend or restore a membership in this organization",
+)
+def patch_status(
+    user_id: str,
+    body: MembershipStatusRequest,
+    access: OrganizationAccess = Depends(
+        require_organization_operation("admin:users", "suspend_membership")
+    ),
+    directory: UserDirectoryPort = Depends(get_directory),
+) -> dict[str, Any]:
+    try:
+        action = coerce_membership_action(body.status)
+    except ValidationError:
+        raise
+    try:
+        if action == "suspend":
+            user = suspend_membership(
+                directory,
+                UserId(user_id),
+                access.organization_id,
+                allow_last_admin=False,
+            )
+            audit_action = "suspend_membership"
+        else:
+            user = restore_membership(
+                directory, UserId(user_id), access.organization_id
+            )
+            audit_action = "restore_membership"
+    except DirectoryConflictError as exc:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="organization",
+            organization_id=access.organization_id,
+            action="suspend_membership",
+            outcome="conflict",
+        )
+        raise ConflictError(str(exc)) from exc
+    except KeyError as exc:
+        record_audit(
+            actor=access.principal.sub,
+            target=user_id,
+            scope="organization",
+            organization_id=access.organization_id,
+            action="suspend_membership",
+            outcome="not_found",
+        )
+        raise NotFoundError(exc.args[0] if exc.args else "Unknown user") from exc
+    record_audit(
+        actor=access.principal.sub,
+        target=user_id,
+        scope="organization",
+        organization_id=access.organization_id,
+        action=audit_action,
         outcome="allowed",
     )
     return user_to_dict(user)
