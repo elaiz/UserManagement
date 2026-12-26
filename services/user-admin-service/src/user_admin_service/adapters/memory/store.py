@@ -10,6 +10,7 @@ from user_admin_service.domain import (
     UserId,
     UserStatus,
     project_user,
+    slugify_organization_name,
 )
 
 
@@ -26,9 +27,24 @@ class InMemoryStore:
         self.platform_subjects: set[str] = set()
         # Preserved across block/unblock so INVITED (etc.) is restored.
         self.status_before_block: dict[UserId, UserStatus] = {}
+        # Membership-scoped suspend; keyed by (user_id, organization_id).
+        self.membership_status_before_suspend: dict[tuple[UserId, str], UserStatus] = {}
 
     def seed_organization(self, organization: Organization) -> None:
-        self.organizations[organization.id] = organization
+        slug = organization.slug
+        if not slug and organization.name.strip():
+            try:
+                slug = slugify_organization_name(organization.name)
+            except ValueError:
+                slug = ""
+        stored = Organization(
+            id=organization.id,
+            name=organization.name,
+            active=organization.active,
+            allowed_apps=tuple(organization.allowed_apps),
+            slug=slug,
+        )
+        self.organizations[organization.id] = stored
 
     def memberships_for(self, user_id: UserId) -> list[Membership]:
         return [

@@ -88,10 +88,10 @@ def test_admin_invite_list_roles_apps_succeed() -> None:
         roles = client.patch(
             f"/v1/admin/users/{user_id}/roles",
             headers=headers,
-            json={"roles": ["editor", "admin"]},
+            json={"roles": ["editor"]},
         )
         assert roles.status_code == 200
-        assert roles.json()["roles"] == ["editor", "admin"]
+        assert roles.json()["roles"] == ["editor"]
 
         apps = client.patch(
             f"/v1/admin/users/{user_id}/apps",

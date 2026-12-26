@@ -1,6 +1,7 @@
 """Domain layer (entities)."""
 
 from user_admin_service.domain.types import (
+    ORGANIZATION_NAME_MAX,
     PLATFORM_ADMIN,
     AppId,
     Email,
@@ -11,13 +12,19 @@ from user_admin_service.domain.types import (
     User,
     UserId,
     UserStatus,
+    apps_within_ceiling,
+    effective_apps,
     is_platform_privilege_name,
     membership_is_active,
+    organization_name_key,
     permissions_for_grants,
     project_user,
+    slugify_organization_name,
+    validate_organization_name,
 )
 
 __all__ = [
+    "ORGANIZATION_NAME_MAX",
     "PLATFORM_ADMIN",
     "AppId",
     "Email",
@@ -28,8 +35,13 @@ __all__ = [
     "User",
     "UserId",
     "UserStatus",
+    "apps_within_ceiling",
+    "effective_apps",
     "is_platform_privilege_name",
     "membership_is_active",
+    "organization_name_key",
     "permissions_for_grants",
     "project_user",
+    "slugify_organization_name",
+    "validate_organization_name",
 ]

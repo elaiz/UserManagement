@@ -14,10 +14,16 @@ from user_admin_service.api.audit import configure_audit_logging
 from user_admin_service.api.auth import ForbiddenError, UnauthorizedError
 from user_admin_service.api.errors import ConflictError, NotFoundError, ValidationError
 from user_admin_service.api.routers import admin, health, platform, users
+from user_admin_service.api.routers import organizations as organization_routes
 from user_admin_service.domain import AppId, Organization, Role, UserStatus
 
 # Matches DevAuth demo org_id so invite works with local tokens.
-_DEFAULT_ORG = Organization(id="org_local", name="Local Dev Org")
+# Seeded organizations keep both products so existing admin fixtures retain MUL.
+_DEFAULT_ORG = Organization(
+    id="org_local",
+    name="Local Dev Org",
+    allowed_apps=(AppId.USM, AppId.MUL),
+)
 _DEFAULT_CORS_ORIGINS = (
     "http://localhost:5174",
     "http://127.0.0.1:5174",
@@ -94,6 +100,7 @@ def create_app(
     app.include_router(admin.router)
     app.include_router(users.router)
     app.include_router(platform.router)
+    app.include_router(organization_routes.router)
 
     @app.exception_handler(UnauthorizedError)
     async def unauthorized_handler(

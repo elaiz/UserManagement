@@ -24,6 +24,7 @@ from user_admin_service.domain import (
     PLATFORM_ADMIN,
     AppId,
     Role,
+    effective_apps,
     permissions_for_grants,
 )
 
@@ -102,12 +103,13 @@ def require_organization_operation(
         if membership is None:
             _deny("No active membership in this organization")
 
-        if AppId.USM not in membership.apps:
+        granted_apps = effective_apps(membership.apps, organization.allowed_apps)
+        if AppId.USM not in granted_apps:
             _deny("Missing application grant: usm")
         if Role.ADMIN not in membership.roles:
             _deny("Active membership is not an organization admin")
 
-        derived = permissions_for_grants(membership.roles, membership.apps)
+        derived = permissions_for_grants(membership.roles, granted_apps)
         if permission not in derived:
             _deny(f"Missing permission: {permission}")
 

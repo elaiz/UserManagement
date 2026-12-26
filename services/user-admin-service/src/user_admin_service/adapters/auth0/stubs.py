@@ -64,6 +64,16 @@ class Auth0UserDirectory:
     def set_blocked(self, user_id: UserId, blocked: bool) -> User:
         raise NotImplementedError(_MSG)
 
+    def suspend_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User:
+        raise NotImplementedError(_MSG)
+
+    def restore_membership(
+        self, user_id: UserId, organization_id: str
+    ) -> User:
+        raise NotImplementedError(_MSG)
+
     def active_membership(
         self, subject: str, organization_id: str
     ) -> Membership | None:
@@ -83,6 +93,28 @@ class Auth0Invitation:
 
 class Auth0Organization:
     def get(self, organization_id: str) -> Organization | None:
+        raise NotImplementedError(_MSG)
+
+    def list(self) -> list[Organization]:
+        raise NotImplementedError(_MSG)
+
+    def create(
+        self,
+        name: str,
+        allowed_apps: Sequence[AppId] | None = None,
+        organization_id: str | None = None,
+    ) -> Organization:
+        raise NotImplementedError(_MSG)
+
+    def rename(self, organization_id: str, name: str) -> Organization:
+        raise NotImplementedError(_MSG)
+
+    def set_active(self, organization_id: str, active: bool) -> Organization:
+        raise NotImplementedError(_MSG)
+
+    def set_allowed_apps(
+        self, organization_id: str, apps: Sequence[AppId]
+    ) -> Organization:
         raise NotImplementedError(_MSG)
 
 
