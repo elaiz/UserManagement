@@ -9,7 +9,10 @@ export const ROLE_OPTIONS: ReadonlyArray<{ value: AssignableRole; label: string 
 const ROLE_PRECEDENCE: readonly AssignableRole[] = ["admin", "editor", "viewer"]
 
 export const ADMIN_AUTHORITY_NOTE =
-  "Administrator authority is managed by platform administrators (USM-32)."
+  "Administrators are appointed and revoked by platform administrators on the organization page."
+
+export const PERSONAL_ADMIN_NOTE =
+  "This identity holds a personal admin role, which is not changed from this page."
 
 export function roleLabel(role: string | null): string {
   return ROLE_OPTIONS.find((option) => option.value === role)?.label ?? "—"
@@ -34,14 +37,21 @@ export type RoleEditPolicy = {
   reason: string | null
 }
 
+/**
+ * Ordinary role edits offer Viewer and Editor only. Administrator authority is
+ * granted and revoked through the organization administrators API (USM-32),
+ * so an admin target is read-only for every caller.
+ */
 export function roleEditPolicy({
   actor,
   permissions,
   currentRoles,
+  scope = "membership",
 }: {
   actor: RoleActor
   permissions: readonly string[]
   currentRoles: readonly string[]
+  scope?: "membership" | "personal"
 }): RoleEditPolicy {
   if (!permissions.includes("admin:roles")) {
     return {
@@ -50,11 +60,19 @@ export function roleEditPolicy({
       reason: "You do not have permission to change roles.",
     }
   }
-  if (actor === "platform") {
-    return { editable: true, options: ["viewer", "editor", "admin"], reason: null }
+  if (scope === "personal" && actor !== "platform") {
+    return {
+      editable: false,
+      options: [],
+      reason: "Personal access is managed by platform administrators.",
+    }
   }
   if (currentRoles.includes("admin")) {
-    return { editable: false, options: [], reason: ADMIN_AUTHORITY_NOTE }
+    return {
+      editable: false,
+      options: [],
+      reason: scope === "personal" ? PERSONAL_ADMIN_NOTE : ADMIN_AUTHORITY_NOTE,
+    }
   }
   return { editable: true, options: ["viewer", "editor"], reason: null }
 }

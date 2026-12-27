@@ -137,8 +137,9 @@ changing those values. Do not put a client secret in the SPA.
 Local Vite development follows `AUTH_MODE=dev` and shows DevAuth fixture
 buttons. Production builds default to Auth0 when `VITE_AUTH_MODE` is unset.
 Production builds also require `VITE_API_BASE_URL` so the SPA does not call
-each visitor's localhost. `/login`, `/users`, `/users/:id`, and `/callback` use
-SPA history fallback. `npm run test` runs the Vitest unit tests.
+each visitor's localhost. `/login`, `/users`, `/users/:id`, `/organizations`,
+`/organizations/:id`, `/people`, `/people/:id`, and `/callback` use SPA history
+fallback. `npm run test` runs the Vitest unit tests.
 
 The users dashboard calls the API from the browser, so the API enables CORS for
 `http://localhost:5174`. Organization admins use `/v1/admin/users`. Platform
@@ -147,7 +148,17 @@ the dashboard without selecting a customer organization, but must pick one
 (`?org=`) before members are listed. Member detail pages at `/users/:id?org=X`
 assign roles through the USM-15 `PUT …/roles` routes (USM-22). Switching Auth0
 organization context reauthorizes; it does not reuse a cached access token.
-USM-32, USM-13, USM-16, and USM-31 are API-only; the SPA does not expose them.
+
+USM-34 adds platform-only **Organizations** (`/organizations`: create, rename,
+deactivate, allowed apps, appoint and revoke administrators) and **All People**
+(`/people`: one row per identity across organizations, independent onboarding,
+account disable, personal access, and membership attach, suspend, and remove).
+Organization admins see only **Members**; the platform routes redirect them to
+`/users` without calling `/v1/platform/*`. Member detail pages also edit app
+access and suspend or restore the membership in the active organization only.
+Ordinary role edits offer Viewer and Editor; administrators are managed on the
+organization page. See
+[docs/web-usm-34-verification.md](docs/web-usm-34-verification.md).
 
 
 ## Repo layout

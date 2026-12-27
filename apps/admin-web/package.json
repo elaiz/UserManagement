@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@auth0/auth0-react": "^2.32.0",
+    "@radix-ui/react-alert-dialog": "^1.2.7",
     "@radix-ui/react-slot": "^1.5.3",
     "@tailwindcss/vite": "^4.3.5",
     "class-variance-authority": "^0.7.1",
