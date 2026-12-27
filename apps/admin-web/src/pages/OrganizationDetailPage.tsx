@@ -25,7 +25,9 @@ import {
 } from "@/api/client"
 import { personDetailPath, scopeLabel } from "@/lib/admin-views"
 import { describeError, isForbidden, noticeFromError, type Notice } from "@/lib/api-errors"
+import { appointEmptyMessage } from "@/lib/appoint"
 import { appsLabel } from "@/lib/apps"
+import { PAGE_SIZE, hasNextPage } from "@/lib/directory-query"
 import {
   allowedAppsImpact,
   deactivateImpact,
@@ -33,8 +35,6 @@ import {
   remainingActiveAdmins,
   revokeAdminImpact,
 } from "@/lib/impact"
-
-const CANDIDATE_LIMIT = 200
 
 function RenameForm({
   organization,
@@ -79,6 +79,13 @@ function RenameForm({
   )
 }
 
+function memberPageSummary(total: number, offset: number, count: number, search: string): string {
+  if (total === 0 || count === 0) {
+    return search ? "No members match this search." : "No members on this page."
+  }
+  return `Showing ${offset + 1}–${offset + count} of ${total}`
+}
+
 function OrganizationDetailContent({
   admin,
   organizationId,
@@ -89,18 +96,25 @@ function OrganizationDetailContent({
   const session = useSession()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [candidateId, setCandidateId] = useState("")
+  const [memberQuery, setMemberQuery] = useState("")
+  const [memberSearch, setMemberSearch] = useState("")
+  const [memberPage, setMemberPage] = useState(0)
   const baseKey = `${admin.contextKey}:organization:${organizationId}`
 
   const organization = useApiResource(baseKey, (token) => getOrganization(token, organizationId))
   const admins = useApiResource(`${baseKey}:admins`, (token) =>
     listOrganizationAdmins(token, organizationId),
   )
-  const members = useApiResource(`${baseKey}:members`, (token) =>
-    searchDirectory(token, {
-      scope: "organization",
-      organization_id: organizationId,
-      limit: CANDIDATE_LIMIT,
-    }),
+  const members = useApiResource(
+    `${baseKey}:members:${memberSearch}:${memberPage}`,
+    (token) =>
+      searchDirectory(token, {
+        scope: "organization",
+        organization_id: organizationId,
+        q: memberSearch || undefined,
+        offset: memberPage * PAGE_SIZE,
+        limit: PAGE_SIZE,
+      }),
   )
 
   const org = organization.data
@@ -129,6 +143,13 @@ function OrganizationDetailContent({
       }
     }
     reloadAll()
+  }
+
+  const applyMemberSearch = (event: FormEvent) => {
+    event.preventDefault()
+    setCandidateId("")
+    setMemberPage(0)
+    setMemberSearch(memberQuery.trim())
   }
 
   if (organization.loading) {
@@ -314,6 +335,20 @@ function OrganizationDetailContent({
             add a membership from <Link className="underline" to="/people">All People</Link>{" "}
             first.
           </p>
+          <form className="flex flex-wrap items-end gap-2" role="search" onSubmit={applyMemberSearch}>
+            <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
+              Search members
+              <input
+                className="h-9 rounded-md border bg-background px-3"
+                type="search"
+                value={memberQuery}
+                onChange={(event) => setMemberQuery(event.target.value)}
+              />
+            </label>
+            <Button type="submit" size="sm" variant="outline">
+              Search
+            </Button>
+          </form>
           {members.loading ? <Loading>Loading members…</Loading> : null}
           {members.error ? (
             <ErrorState
@@ -321,8 +356,20 @@ function OrganizationDetailContent({
               onRetry={members.reload}
             />
           ) : null}
+          {members.data && !members.error ? (
+            <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+              {memberPageSummary(
+                members.data.total,
+                members.data.offset,
+                members.data.items.length,
+                memberSearch,
+              )}
+            </p>
+          ) : null}
           {members.data && candidates.length === 0 ? (
-            <EmptyState>Every member is already an administrator, or there are no members.</EmptyState>
+            <EmptyState>
+              {appointEmptyMessage(members.data, memberSearch, adminRows.length)}
+            </EmptyState>
           ) : null}
           {candidates.length > 0 ? (
             <div className="flex flex-wrap items-end gap-2">
@@ -361,10 +408,37 @@ function OrganizationDetailContent({
               />
             </div>
           ) : null}
-          {members.data && members.data.total > members.data.items.length ? (
-            <p className="text-sm text-muted-foreground">
-              Showing the first {members.data.items.length} of {members.data.total} members.
-            </p>
+          {members.data &&
+          (memberPage > 0 ||
+            hasNextPage(members.data.total, members.data.offset, members.data.items.length)) ? (
+            <nav aria-label="Member pagination" className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={memberPage === 0}
+                onClick={() => {
+                  setCandidateId("")
+                  setMemberPage((page) => page - 1)
+                }}
+              >
+                Previous
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={
+                  !hasNextPage(members.data.total, members.data.offset, members.data.items.length)
+                }
+                onClick={() => {
+                  setCandidateId("")
+                  setMemberPage((page) => page + 1)
+                }}
+              >
+                Next
+              </Button>
+            </nav>
           ) : null}
         </div>
       </section>

@@ -454,6 +454,13 @@ function PersonDetailContent({ admin, userId }: { admin: AdminContextValue; user
             Independent: this person has no organization membership.
           </p>
         ) : null}
+        {organizations.loading ? <Loading>Loading organizations…</Loading> : null}
+        {organizations.error ? (
+          <ErrorState
+            message={describeError(organizations.error, "Could not load organizations")}
+            onRetry={organizations.reload}
+          />
+        ) : null}
         {entry.memberships.map((membership) => (
           <MembershipCard
             key={membership.organization_id}
@@ -462,7 +469,7 @@ function PersonDetailContent({ admin, userId }: { admin: AdminContextValue; user
             membership={membership}
             ceiling={
               organizations.data?.find((item) => item.id === membership.organization_id)
-                ?.allowed_apps
+                ?.allowed_apps ?? []
             }
             write={write}
           />

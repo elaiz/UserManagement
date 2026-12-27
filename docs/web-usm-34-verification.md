@@ -67,7 +67,7 @@ Ids may contain `|`, so route links and API paths use `encodeURIComponent`.
   Deactivate confirms with the member count from a `limit=1` directory
   search. Removing an allowed app confirms that stored grants stay but stop
   working; adding one saves directly.
-- **Administrators.** Appoint picks from current members who are not
+- **Administrators.** Appoint searches and pages current members who are not
   administrators; people outside the organization must first get a membership
   from All People. Revoke confirms and warns when no active administrator
   would remain. The membership and any viewer or editor role are kept.
@@ -77,7 +77,8 @@ Ids may contain `|`, so route links and API paths use `encodeURIComponent`.
   administrators on the organization page." This replaces the USM-22 platform
   Admin option.
 - **Member detail.** Adds an app editor for the membership (platform admins see
-  the organization ceiling) and **Suspend in this organization** / **Restore**.
+  the organization ceiling, and no extra apps until that ceiling is loaded) and
+  **Suspend in this organization** / **Restore**.
   There is no account-wide control here. Platform admins get links to the
   person in All People and, for admin targets, to the organization page.
 - **Writes and refresh.** After every write the page re-fetches from the API.
@@ -93,7 +94,7 @@ Ids may contain `|`, so route links and API paths use `encodeURIComponent`.
 
 ```powershell
 cd apps/admin-web
-npm run test    # Vitest: admin-views, directory-query, impact, roles, admin-context
+npm run test    # Vitest: admin-views, appoint, directory-query, impact, roles, admin-context
 npm run lint
 $env:VITE_API_BASE_URL = "https://api.example.invalid"; npm run build
 ```

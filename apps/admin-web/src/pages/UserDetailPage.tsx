@@ -182,11 +182,20 @@ export function UserDetailPage() {
                 )
               }
             />
+            {platformAdmin && organization.loading ? (
+              <Loading>Loading organization…</Loading>
+            ) : null}
+            {platformAdmin && organization.error ? (
+              <ErrorState
+                message={describeError(organization.error, "Could not load organization")}
+                onRetry={organization.reload}
+              />
+            ) : null}
             <AppAccessEditor
               key={`apps:${admin.contextKey}:${userId}:${user.apps.join(",")}`}
               legend="Apps in this organization"
               value={user.apps}
-              ceiling={organization.data?.allowed_apps}
+              ceiling={platformAdmin ? (organization.data?.allowed_apps ?? []) : undefined}
               readOnly={!admin.permissions.includes("admin:apps")}
               onSave={(apps) =>
                 write(
