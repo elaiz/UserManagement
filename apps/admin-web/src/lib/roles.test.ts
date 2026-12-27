@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   ADMIN_AUTHORITY_NOTE,
+  PERSONAL_ADMIN_NOTE,
   primaryRole,
   roleEditPolicy,
   rolesChanged,
@@ -44,14 +45,68 @@ describe("roleEditPolicy", () => {
     }
   })
 
-  it("offers viewer, editor, and admin to a platform admin", () => {
+  it("offers only viewer and editor to a platform admin", () => {
+    const policy = roleEditPolicy({
+      actor: "platform",
+      permissions: PLATFORM_PERMISSIONS,
+      currentRoles: ["viewer"],
+    })
+    expect(policy.editable).toBe(true)
+    expect(policy.options).toEqual(["viewer", "editor"])
+  })
+
+  it("keeps an admin target read-only for a platform admin", () => {
+    const policy = roleEditPolicy({
+      actor: "platform",
+      permissions: PLATFORM_PERMISSIONS,
+      currentRoles: ["admin", "editor"],
+    })
+    expect(policy.editable).toBe(false)
+    expect(policy.options).toEqual([])
+    expect(policy.reason).toBe(ADMIN_AUTHORITY_NOTE)
+  })
+
+  it("lets a platform admin edit personal roles with viewer and editor", () => {
+    const policy = roleEditPolicy({
+      actor: "platform",
+      permissions: PLATFORM_PERMISSIONS,
+      currentRoles: [],
+      scope: "personal",
+    })
+    expect(policy.editable).toBe(true)
+    expect(policy.options).toEqual(["viewer", "editor"])
+  })
+
+  it("keeps a personal admin role read-only", () => {
     const policy = roleEditPolicy({
       actor: "platform",
       permissions: PLATFORM_PERMISSIONS,
       currentRoles: ["admin"],
+      scope: "personal",
     })
-    expect(policy.editable).toBe(true)
-    expect(policy.options).toEqual(["viewer", "editor", "admin"])
+    expect(policy.editable).toBe(false)
+    expect(policy.reason).toBe(PERSONAL_ADMIN_NOTE)
+  })
+
+  it("never lets an organization admin edit personal roles", () => {
+    const policy = roleEditPolicy({
+      actor: "organization",
+      permissions: ORG_ADMIN_PERMISSIONS,
+      currentRoles: ["viewer"],
+      scope: "personal",
+    })
+    expect(policy.editable).toBe(false)
+  })
+
+  it("never offers admin through ordinary role edits", () => {
+    for (const actor of ["organization", "platform"] as const) {
+      const policy = roleEditPolicy({
+        actor,
+        permissions: PLATFORM_PERMISSIONS,
+        currentRoles: ["viewer"],
+      })
+      expect(policy.options).not.toContain("admin")
+    }
   })
 
   it("never offers platform authority", () => {

@@ -1,80 +1,43 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
-import { OrgContextChip } from "@/components/OrgContextChip"
+import { AdminLayout } from "@/components/AdminHeader"
+import { EmptyState, ErrorState, Loading } from "@/components/AsyncState"
+import { NoticeBanner } from "@/components/NoticeBanner"
+import { ScopeBadge, StatusBadge } from "@/components/ScopeBadge"
 import { useSession } from "@/auth/session-context"
 import { useAdminContext } from "@/auth/use-admin-context"
+import { useApiResource } from "@/hooks/use-api-resource"
 import { activeOrganizationId, userDetailPath } from "@/lib/admin-context"
+import { organizationDetailPath, scopeLabel } from "@/lib/admin-views"
+import { describeError, isForbidden, noticeFromError, type Notice } from "@/lib/api-errors"
+import { appsLabel } from "@/lib/apps"
 import {
-  ApiError,
   inviteOrganizationUser,
   invitePlatformUser,
   listOrganizationUsers,
   listPlatformUsers,
-  type AdminUser,
 } from "@/api/client"
-
-type UsersResult = {
-  key: string
-  users: AdminUser[]
-  error: string | null
-}
-
-function describeError(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    return `${err.status}: ${err.message}`
-  }
-  return err instanceof Error ? err.message : fallback
-}
 
 export function UsersPage() {
   const session = useSession()
   const admin = useAdminContext()
-  const [result, setResult] = useState<UsersResult | null>(null)
-  const [reloadNonce, setReloadNonce] = useState(0)
-  const [inviteError, setInviteError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
   const [orgDraft, setOrgDraft] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
-  const [inviteOrg, setInviteOrg] = useState("")
 
   const { context } = admin
   const platformAdmin = context.kind === "platform"
-  const validContext = context.kind === "organization" || platformAdmin
   const activeOrg = activeOrganizationId(context)
-  const getAccessToken = session.getAccessToken
-  const fetchKey = activeOrg ? `${admin.contextKey}#${reloadNonce}` : ""
-  const loading = Boolean(fetchKey) && result?.key !== fetchKey
-  const current = result && result.key === fetchKey ? result : null
-  const users = current?.users ?? []
-
-  useEffect(() => {
-    if (!fetchKey || !activeOrg) {
-      return
-    }
-    let cancelled = false
-    void getAccessToken()
-      .then((token) =>
-        platformAdmin ? listPlatformUsers(token, activeOrg) : listOrganizationUsers(token),
-      )
-      .then((next) => {
-        if (!cancelled) {
-          setResult({ key: fetchKey, users: next, error: null })
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setResult({ key: fetchKey, users: [], error: describeError(err, "Could not load users") })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [activeOrg, fetchKey, getAccessToken, platformAdmin])
+  const users = useApiResource(activeOrg ? `${admin.contextKey}:users` : "", (token) =>
+    platformAdmin && activeOrg ? listPlatformUsers(token, activeOrg) : listOrganizationUsers(token),
+  )
+  const rows = users.data ?? []
 
   if (session.isLoading) {
     return (
       <main className="p-6">
-        <p className="text-sm">Loading…</p>
+        <Loading />
       </main>
     )
   }
@@ -89,48 +52,31 @@ export function UsersPage() {
 
   const onInvite = async (event: FormEvent) => {
     event.preventDefault()
-    setInviteError(null)
+    if (!activeOrg) {
+      return
+    }
+    setNotice(null)
     try {
-      const token = await getAccessToken()
+      const token = await session.getAccessToken()
+      const body = { email: inviteEmail, organization_id: activeOrg, roles: ["viewer"], apps: ["usm"] }
       if (platformAdmin) {
-        await invitePlatformUser(token, {
-          email: inviteEmail,
-          organization_id: inviteOrg.trim() || null,
-          roles: ["viewer"],
-          apps: ["usm"],
-        })
-      } else if (context.kind === "organization") {
-        await inviteOrganizationUser(token, {
-          email: inviteEmail,
-          organization_id: context.organizationId,
-          roles: ["viewer"],
-          apps: ["usm"],
-        })
+        await invitePlatformUser(token, body)
       } else {
-        return
+        await inviteOrganizationUser(token, body)
       }
       setInviteEmail("")
-      setReloadNonce((value) => value + 1)
+      setNotice({ kind: "saved", message: `Invited ${body.email} as viewer.` })
     } catch (err) {
-      setInviteError(describeError(err, "Invite failed"))
+      setNotice(noticeFromError(err, scopeLabel("organization", activeOrg)))
+      if (isForbidden(err)) {
+        admin.refresh()
+      }
     }
+    users.reload()
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 bg-background px-6 py-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-bold tracking-tight">UserManagement</h1>
-          <p className="text-sm text-muted-foreground">
-            {session.email || session.claims.sub || "Signed in"}
-          </p>
-          <OrgContextChip context={context} onSelectOrg={admin.setOrg} />
-        </div>
-        <Button type="button" variant="outline" onClick={() => session.signOut()}>
-          Sign out
-        </Button>
-      </header>
-
+    <AdminLayout admin={admin} wide onSelectOrg={platformAdmin ? admin.setOrg : undefined}>
       <section className="rounded-md border p-4">
         <h2 className="mb-2 text-lg font-semibold">Organization context</h2>
         {session.mode === "auth0" ? (
@@ -138,7 +84,6 @@ export function UsersPage() {
             className="flex flex-wrap items-end gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              setResult(null)
               session.switchContext(orgDraft)
             }}
           >
@@ -152,14 +97,7 @@ export function UsersPage() {
               />
             </label>
             <Button type="submit">Switch organization</Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setResult(null)
-                session.switchContext()
-              }}
-            >
+            <Button type="button" variant="secondary" onClick={() => session.switchContext()}>
               Personal or platform
             </Button>
           </form>
@@ -170,15 +108,35 @@ export function UsersPage() {
           </p>
         )}
         {platformAdmin ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Platform lists show one organization at a time. Choose the active
-            organization above; the Super Administrator token is unchanged.
-          </p>
+          <div className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
+            <p>
+              Members are listed one organization at a time. Choose the active
+              organization above; the Super Administrator token is unchanged.
+              Independent users and cross-organization search are in All People.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link to="/people">All People</Link>
+              </Button>
+              {activeOrg ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link to={organizationDetailPath(activeOrg)}>Organization settings</Link>
+                </Button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
       </section>
 
-      <section className="rounded-md border p-4">
-        <h2 className="mb-2 text-lg font-semibold">Invite user</h2>
+      <NoticeBanner notice={notice} />
+
+      <section className="rounded-md border p-4" aria-labelledby="invite-heading">
+        <div className="mb-2 flex items-center gap-2">
+          <h2 id="invite-heading" className="text-lg font-semibold">
+            Invite member
+          </h2>
+          <ScopeBadge kind="organization" />
+        </div>
         <form className="flex flex-wrap items-end gap-2" onSubmit={onInvite}>
           <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
             Email
@@ -190,72 +148,76 @@ export function UsersPage() {
               onChange={(event) => setInviteEmail(event.target.value)}
             />
           </label>
-          {platformAdmin ? (
-            <label className="flex min-w-48 flex-col gap-1 text-sm">
-              Organization id (blank for independent)
-              <input
-                className="h-9 rounded-md border bg-background px-3"
-                value={inviteOrg}
-                onChange={(event) => setInviteOrg(event.target.value)}
-                placeholder={activeOrg || "org_local"}
-              />
-            </label>
-          ) : null}
-          <Button type="submit" disabled={!validContext}>
+          <Button type="submit" disabled={!activeOrg}>
             Invite viewer
           </Button>
         </form>
-        {inviteError ? <p className="mt-2 text-sm text-destructive">{inviteError}</p> : null}
+        <p className="mt-2 text-sm text-muted-foreground">
+          {activeOrg
+            ? `The invite is created in ${activeOrg} with UserManagement access.`
+            : "Select an active organization to invite members."}
+        </p>
       </section>
 
-      <section className="rounded-md border p-4">
+      <section className="rounded-md border p-4" aria-labelledby="members-heading">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Users</h2>
+          <div className="flex items-center gap-2">
+            <h2 id="members-heading" className="text-lg font-semibold">
+              Members
+            </h2>
+            <ScopeBadge kind="organization" />
+          </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={!activeOrg}
-            onClick={() => setReloadNonce((value) => value + 1)}
+            onClick={users.reload}
           >
             Refresh
           </Button>
         </div>
         {!activeOrg ? (
-          <p className="text-sm text-muted-foreground">
+          <EmptyState>
             {platformAdmin
               ? "Select an organization to list its members."
-              : "No active organization. Users are not listed."}
-          </p>
+              : "No active organization. Members are not listed."}
+          </EmptyState>
         ) : null}
-        {loading ? <p className="text-sm">Loading users…</p> : null}
-        {current?.error ? <p className="text-sm text-destructive">{current.error}</p> : null}
-        {current && !current.error && users.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No users in this organization.</p>
+        {users.loading ? <Loading>Loading members…</Loading> : null}
+        {users.error ? (
+          <ErrorState
+            message={describeError(users.error, "Could not load members")}
+            onRetry={users.reload}
+          />
         ) : null}
-        {activeOrg && users.length > 0 ? (
+        {users.data && rows.length === 0 ? (
+          <EmptyState>No members in this organization.</EmptyState>
+        ) : null}
+        {activeOrg && rows.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
+              <caption className="sr-only">Members of {activeOrg}</caption>
               <thead>
                 <tr className="border-b">
-                  <th className="py-2 pr-3 font-medium">Email</th>
-                  <th className="py-2 pr-3 font-medium">Organization</th>
-                  <th className="py-2 pr-3 font-medium">Roles</th>
-                  <th className="py-2 pr-3 font-medium">Apps</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 font-medium">
+                  <th scope="col" className="py-2 pr-3 font-medium">Email</th>
+                  <th scope="col" className="py-2 pr-3 font-medium">Roles</th>
+                  <th scope="col" className="py-2 pr-3 font-medium">Apps</th>
+                  <th scope="col" className="py-2 pr-3 font-medium">Status</th>
+                  <th scope="col" className="py-2 font-medium">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((user) => (
-                  <tr key={`${user.id}-${user.organization_id ?? "personal"}`} className="border-b">
+                {rows.map((user) => (
+                  <tr key={user.id} className="border-b">
                     <td className="py-2 pr-3">{user.email}</td>
-                    <td className="py-2 pr-3">{user.organization_id ?? "independent"}</td>
                     <td className="py-2 pr-3">{user.roles.join(", ") || "—"}</td>
-                    <td className="py-2 pr-3">{user.apps.join(", ") || "—"}</td>
-                    <td className="py-2 pr-3">{user.status}</td>
+                    <td className="py-2 pr-3">{appsLabel(user.apps)}</td>
+                    <td className="py-2 pr-3">
+                      <StatusBadge status={user.status} />
+                    </td>
                     <td className="py-2">
                       <Button asChild variant="outline" size="sm">
                         <Link to={userDetailPath(user.id, activeOrg)}>Open</Link>
@@ -268,6 +230,6 @@ export function UsersPage() {
           </div>
         ) : null}
       </section>
-    </main>
+    </AdminLayout>
   )
 }
