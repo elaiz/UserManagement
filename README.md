@@ -160,6 +160,17 @@ Ordinary role edits offer Viewer and Editor; administrators are managed on the
 organization page. See
 [docs/web-usm-34-verification.md](docs/web-usm-34-verification.md).
 
+### Mixed-account QA (USM-33)
+
+`npm run e2e` in `apps/admin-web` runs the Playwright journeys for platform
+admins, two organization admins, a member of two organizations, an independent
+person, and a non-admin member. It mints DevAuth persona tokens with
+`uv run python`, starts its own API (`DEV_SEED_PROFILE=mixed`) on 8110 and SPA
+on 5184, and fails any test that contacts Auth0 or Google. Run
+`npm run e2e:install` once to download Chromium. `uv run pytest` covers the
+same boundaries at the API. Live Auth0 and Google checks stay manual. See
+[docs/qa-usm-33-mixed-accounts.md](docs/qa-usm-33-mixed-accounts.md).
+
 
 ## Repo layout
 
