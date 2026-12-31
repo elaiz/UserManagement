@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Playwright (USM-33): minted DevAuth persona tokens and run artifacts
+e2e/.auth/
+playwright-report/
+test-results/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

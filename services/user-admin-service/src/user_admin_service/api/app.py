@@ -5,6 +5,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from user_admin_service.adapters.devauth.fixtures import (
+    MIXED_ORGANIZATIONS,
+    MIXED_SEED_PROFILE,
+    seed_mixed_accounts,
+)
 from user_admin_service.adapters.memory import (
     MemoryPlatformPrivilege,
     build_memory_ports,
@@ -32,6 +37,14 @@ _DEFAULT_CORS_ORIGINS = (
 
 def _auth_mode() -> str:
     return os.getenv("AUTH_MODE", "auth0").strip().lower()
+
+
+def _dev_seed_profile() -> str:
+    """Optional AUTH_MODE=dev fixture set. Unknown values fail at startup."""
+    profile = (os.getenv("DEV_SEED_PROFILE") or "").strip().lower()
+    if profile and profile != MIXED_SEED_PROFILE:
+        raise ValueError(f"Unknown DEV_SEED_PROFILE: {profile}")
+    return profile
 
 
 def _cors_origins() -> list[str]:
@@ -79,15 +92,28 @@ def create_app(
         allow_headers=["*"],
     )
 
-    directory, invitation, organizations, store = build_memory_ports(
-        seed_organizations=(
-            [_DEFAULT_ORG] if seed_organizations is None else seed_organizations
+    auth_mode = _auth_mode()
+    # DEV_SEED_PROFILE is ignored under Auth0 so no fixture can reach a real tenant.
+    seed_profile = _dev_seed_profile() if auth_mode == "dev" else ""
+    organizations_to_seed = (
+        [_DEFAULT_ORG] if seed_organizations is None else list(seed_organizations)
+    )
+    if seed_profile == MIXED_SEED_PROFILE:
+        seeded_ids = {organization.id for organization in organizations_to_seed}
+        organizations_to_seed.extend(
+            organization
+            for organization in MIXED_ORGANIZATIONS
+            if organization.id not in seeded_ids
         )
+    directory, invitation, organizations, store = build_memory_ports(
+        seed_organizations=organizations_to_seed
     )
     platform_privileges = MemoryPlatformPrivilege(store)
-    if _auth_mode() == "dev":
+    if auth_mode == "dev":
         _seed_dev_directory(store, platform_privileges)
-    elif _auth_mode() == "auth0":
+        if seed_profile == MIXED_SEED_PROFILE:
+            seed_mixed_accounts(store, platform_privileges)
+    elif auth_mode == "auth0":
         _bootstrap_auth0_platform_grant(platform_privileges)
 
     app.state.directory = directory
