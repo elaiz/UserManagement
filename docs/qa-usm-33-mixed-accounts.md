@@ -233,8 +233,8 @@ emails of real people, or screenshots.
 
 ### Playwright counterparts of A1–A11
 
-Same journeys and mixed seed, on the isolated 8110/5184 stack. This is not
-the Flo'testa run; that stays Pending below.
+Same journeys and mixed seed, on the isolated 8110/5184 stack. The Flo'testa
+run of A1–A11 is recorded below.
 
 | Case | Playwright test | Result |
 |---|---|---|
@@ -250,20 +250,51 @@ the Flo'testa run; that stays Pending below.
 | A10 | `scope-boundaries`: platform scope switch clears Org A rows before Org B rows load | Pass |
 | A11 | `suspension`: membership suspension in Org A versus account disable | Pass |
 
+### Automated (2026-12-31, main checkout, Windows, Flo'testa session 33)
+
+| Check | Result | Notes |
+|---|---|---|
+| Service pytest | Pass | 198 passed, 43 of them in `test_usm33_mixed_accounts.py`. |
+| Persona minting CLI | Pass | 7 personas written twice; file hash unchanged. |
+| Mixed seed preflight | Pass | API on 8100 with `DEV_SEED_PROFILE=mixed` listed Local Dev Org, Org A, and Org B. |
+| Blank seed | Pass | Default `org_local` only; Organization admin fixture still landed on `/users`. |
+| Unknown seed | Pass | `DEV_SEED_PROFILE=mixd` raised `Unknown DEV_SEED_PROFILE` and exited 1. |
+| Auth0 ignores mixed seed | Pass | API started with `AUTH_MODE=auth0` and `DEV_SEED_PROFILE=mixed`; the DevAuth persona token returned 401. |
+| Vitest | Pass | 6 files, 67 tests. |
+| SPA lint | Pass | Clean, including `e2e/`. |
+| Production build | Pass | Non-localhost `VITE_API_BASE_URL`; `DEV_JWT_SECRET` is not in `dist`. |
+| Playwright | Pass | 15 passed, 1 skipped (theme, USM-20). 5174/8100 stayed up; 8110/5184 shut down after the run. |
+| Git ignore | Pass | `e2e/.auth/personas.json` is ignored and was not staged. |
+
 ### Flo'testa and manual cases
+
+Flo'testa session 33 was regenerated and run on 2026-12-27 against the
+5174/8100 stack with the mixed seed. No superseded org-first USM cases were
+generated. Flo'testa has no Blocked state, so blocked manual cases stay
+Pending on the board with a `BLOCKED:` note.
 
 | Case | Result | Notes |
 |---|---|---|
-| A1–A11 | Pending | Flo'testa session not yet regenerated. In the USM-33 workspace, run Redo, drop superseded org-first USM cases (see Flo'testa above), then run against the 5174/8100 stack with the mixed seed. Playwright counterparts pass (table above). |
-| M1 | Pending | Operator. |
-| M2 | Pending | Operator. |
-| M3 | Pending | Operator; needs a personal Google account with no memberships. |
-| M4 | Pending | Operator; needs a Google identity with at least one membership. |
-| M5 | Pending | Operator. |
-| M6 | Pending | Operator. |
-| M7 | Pending | Operator. |
-| M8 | Pending | Operator. |
-| M9 | Pending | Operator; record `BLOCKED:` if `AUTH0_PLATFORM_SUBJECT` is not set. |
-| M10 | Pending | Operator. |
+| A1 | Pass | Flo'testa: organization admin invites a viewer; the row survives reload. |
+| A2 | Pass | Flo'testa: Viewer to Editor persists after reload. |
+| A3 | Pass | Flo'testa: Org A admin lists only Org A; Org B admin lists only Org B. |
+| A4 | Pass | Flo'testa: Org A admin cannot reach `/people` or `/organizations`; platform API returns 403. |
+| A5 | Pass | Flo'testa: `nonadmin` and `independent` see the closed dashboard; admin API returns 403. |
+| A6 | Pass | Flo'testa: platform create, deactivate, and reactivate persist after reload. |
+| A7 | Pass | Flo'testa: appoint then revoke `dev\|shared` as Org B administrator; membership stays viewer. |
+| A8 | Pass | Flo'testa: pinned Google-style subject, duplicate 409, attach and remove Org B membership. |
+| A9 | Pass | Flo'testa: Org A role and app changes leave Org B unchanged. |
+| A10 | Pass | Flo'testa: platform scope switch from Org A to Org B clears Org A rows. |
+| A11 | Pass | Flo'testa: Org A suspension leaves Org B active; disable then enable keeps Org A suspended. |
+| M1 | Blocked | Operator Auth0 dashboard check was not run in this pass. |
+| M2 | Blocked | Operator Auth0 dashboard check was not run in this pass. |
+| M3 | Blocked | Needs an operator Google sign-in with a personal account and no memberships. |
+| M4 | Blocked | Needs an operator Google identity with at least one membership. |
+| M5 | Blocked | Needs an operator Auth0 session to switch organization and personal context. |
+| M6 | Blocked | Needs an operator cancel at Google or Universal Login. |
+| M7 | Blocked | Needs an operator Auth0 sign-out through the registered logout URL. |
+| M8 | Blocked | Needs an operator Google identity with no grants. |
+| M9 | Blocked | `AUTH0_PLATFORM_SUBJECT` is not set, and an operator Auth0 session was not run. |
+| M10 | Blocked | Operator Auth0 dashboard check of the MultiProcessor client was not run. |
 
-Replace Pending with Pass, Fail, or Blocked (with a reason) as each case is run.
+Record Pass, Fail, or Blocked (with a reason) as each remaining manual case is run.
